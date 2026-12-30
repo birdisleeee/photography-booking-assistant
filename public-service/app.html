@@ -1,8 +1,146 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>拍摄排单 · 公共服务</title><style>
 *{box-sizing:border-box}body{margin:0;background:#efecf3;color:#292630;font:15px/1.7 system-ui,-apple-system,"Microsoft YaHei",sans-serif}button,input,textarea,select{font:inherit}button,a,input,textarea,select{-webkit-tap-highlight-color:transparent}button{cursor:pointer}main{max-width:1080px;margin:30px auto;padding:0 22px}.brand{display:flex;align-items:center;gap:13px;font-size:24px;font-weight:750}.brand svg{width:38px;height:42px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:24px}.muted{color:#90859b;font-size:14px}.hero h1{font-size:36px;letter-spacing:-1px;margin:0 0 8px}.hero p{max-width:760px;margin:0 0 26px;color:#8e8199}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.card{background:#fff;border:1px solid #e8e2ef;border-radius:25px;padding:28px;margin-bottom:18px}.purple{background:#e8e1f3}.yellow{background:#fff2cb}h2{font-size:22px;margin:0 0 18px}h3{margin:0 0 10px;font-size:17px}label{display:block;color:#85758f;font-size:13px;margin:14px 0 7px}input,textarea,select{width:100%;min-width:0;border:1px solid #e4ddec;background:#fdfcff;border-radius:13px;padding:13px;color:#433c4d}textarea{min-height:85px;resize:vertical}input:focus,textarea:focus,select:focus{outline:2px solid #a293b4;outline-offset:2px}.btn{display:inline-block;border:1px solid #ded7e9;border-radius:13px;background:white;padding:12px 18px;text-decoration:none;color:#65556f;text-align:center}.primary{background:#29252f;border-color:#29252f;color:white}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.actions>*{flex:1}.pill{display:inline-block;border-radius:20px;padding:5px 12px;background:#e9e3f0;font-size:13px;color:#82738f}.pill.active{background:#d9eee3;color:#427b66}.pill.pending{background:#fff0c6;color:#a18136}.pill.rejected,.pill.suspended{background:#f8d8d8;color:#a36262}.rows{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.metric{background:#f8f5fb;border-radius:17px;padding:16px}.metric strong{display:block;font-size:23px}.metric small{color:#908099}.form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:0 16px}.notice{padding:15px 18px;border-radius:16px;background:#fff5d9;color:#8b754b;font-size:14px}.error{color:#b4675a;white-space:pre-line;margin:12px 0}.review{border-top:1px solid #e8e2ef;margin-top:20px;padding-top:20px}.details{white-space:pre-wrap;word-break:break-word;background:#f9f6fc;padding:16px;border-radius:14px}dialog{width:min(580px,calc(100vw - 28px));max-height:calc(100dvh - 40px);overflow:auto;border:1px solid #e4dcec;border-radius:24px;background:#f7f4fb;padding:26px;color:#3c3346}dialog::backdrop{background:#2b243966;backdrop-filter:blur(4px)}#confirmation{white-space:pre-wrap;line-height:1.9}.check{display:flex;align-items:center;gap:10px}.check input{width:20px;height:20px}.hidden{display:none}button:disabled{opacity:.5;cursor:default}footer{font-size:12px;color:#9a8ca5;text-align:center;padding:15px 0 30px}a{color:#766184}.quota-hint{font-size:12px;color:#9a8a9e}.inline{display:flex;gap:8px;align-items:center}.inline>*{flex:1}@media(max-width:650px){main{margin:18px auto;padding:0 14px}.brand{font-size:21px}.hero h1{font-size:29px}.grid{grid-template-columns:1fr}.card{padding:22px;border-radius:21px}.rows{grid-template-columns:1fr 1fr}.form-grid{gap:0 10px}.top{align-items:flex-start}.top .btn{font-size:12px;padding:9px}.metric strong{font-size:21px}}
-</style></head><body><main><header class="top"><div class="brand"><svg viewBox="0 0 24 26" aria-hidden="true"><path d="M4 10 3 2l7 4a13 13 0 0 1 4 0l7-4-1 8c2 2 3 5 2 8-1 4-5 6-10 6S3 22 2 18c-1-3 0-6 2-8Z" fill="currentColor"/><path d="M7 13h2m6 0h2" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>拍摄排单</div><button class="btn hidden" id="logout">退出登录</button></header><section class="hero"><h1 id="heading">自助预约，拍摄有序</h1><p id="subtitle">下载安装或打开网页，申请自己的摄影师账号。审核通过并获得额度后，创建场次、分享预约链接，客人填表后自动排单。</p></section><p class="error" id="error" role="status"></p><div id="view"></div><footer>公共版采用申请注册制，所有使用额度由运营者审核分配。<br>自行部署可使用自己的资源。<a href="https://github.com/birdisleeee/photography-booking-assistant" target="_blank" rel="noopener">开源项目与安装说明</a></footer></main><dialog id="confirmDialog"><h2>请再次确认</h2><p id="confirmation"></p><p class="error" id="confirmError"></p><div class="actions"><button class="btn" id="cancelConfirm">返回修改</button><button class="btn primary" id="acceptConfirm">确认提交</button></div></dialog>
+#message{width:min(540px,calc(100vw - 28px));background:#fff;padding:0;overflow:hidden;box-shadow:0 18px 64px #30264020;border-radius:21px;color:#393442}
+#message[open]{display:flex;flex-direction:column}
+#message .body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:22px 24px 0}
+.message-heading{display:flex;gap:10px;align-items:center;margin:0 0 12px}
+.message-heading span{width:34px;height:34px;border-radius:11px;background:#f1edf8;display:grid;place-items:center;color:#7b6793}
+.message-heading svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#message h2{margin:0;font-size:19px;font-weight:600}
+#messageTitle:focus{outline:none}
+#messageRows{font-size:14px;line-height:1.8;overflow-wrap:anywhere;color:#494255}
+#messageRows p{white-space:pre-line;font-weight:400;margin:0 0 10px;text-wrap:pretty}
+#messageRows h3{margin:18px 0 9px;font-size:15px;color:#312c3b;font-weight:600}
+#messageRows .contact-copy{display:inline;border:0;padding:0;margin:0 2px;white-space:nowrap;background:transparent;color:#645381;font:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#c7bcd8;user-select:text}
+#allocation{padding:4px 16px;margin:0;background:#f7f4fb;border-radius:15px}
+#allocation div{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0}
+#allocation div+div{border-top:1px solid #eae5f1}
+#allocation dt{font-size:13px;color:#726780}
+#allocation dd{margin:0;font-size:14px;font-weight:600;color:#352e41;font-variant-numeric:tabular-nums;white-space:nowrap}
+#message .bottom{padding:16px 24px 22px;background:white;position:relative}
+#message .btn{padding:10px 18px;font-size:14px;min-height:46px;border-radius:12px;width:100%}
+#message .btn:hover{background:#40344d}
+#messageError{font-size:13px}
+#messageError:empty{display:none}
+#receiptHint{font-size:12px;color:#746882;margin:0 0 8px;text-align:center}
+#receiptHint:not([data-confirmed]){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#messageRead:focus-visible{outline:2px solid #9d8bb5;outline-offset:2px}
+#message .body.more+.bottom,#exportDialog .body.more+.bottom{box-shadow:0 -1px #eee9f4,0 -5px 12px #4737610c;z-index:1}
+#message .body:focus-visible,#exportDialog .body:focus-visible{outline:2px solid #d9cdea;outline-offset:-3px}
+@media(max-width:595px){
+ #message{max-height:calc(100dvh - 24px)}
+ #message .body{padding:20px 18px 0}
+ #message .bottom{padding:14px 18px 18px}
+ #allocation{padding:4px 12px}
+}
+.receipt,.usage-totals{display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:14px;color:#675e72}
+.receipt .pill.pending{color:#805d1a}
+.usage-totals{margin-top:12px}
+@media(min-width:920px){.card .rows{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.rows .metric{padding:15px 12px}.rows .metric small{font-size:12px;color:#71637e}.rows .metric strong{font-size:21px}}
+@media(max-width:650px){.rows>.metric:last-child{grid-column:1/-1}}
+.letter-link{color:#635372;background:none;border:0;font:inherit;padding:2px 0;text-decoration:underline;text-underline-offset:4px}
+#messageError:empty,#downloadInfo:empty{margin:0}
+.metric{min-width:0;overflow-wrap:anywhere}.rows .metric strong{font-variant-numeric:tabular-nums}
+.account-id{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.account-id h2{margin:0;overflow-wrap:anywhere}.account-id .pill{white-space:nowrap}
+.account-meta{display:flex;align-items:center;gap:14px;margin:8px 0 0;color:#71637c;font-size:14px;flex-wrap:wrap}
+.account-meta .letter-link{font-size:14px;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.account-meta .letter-link:hover{text-decoration:underline}
+.account-meta svg,#openExport svg,#exportDialog svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#openExport,#downloadExport,.close-dialog{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+#openExport{margin-left:auto;padding:9px 16px;font-weight:550;font-size:14px}
+#openExport:hover,#cancelExport:hover,.close-dialog:hover{background:#efeaf5}
+#exportDialog{width:min(506px,calc(100vw - 28px));padding:0;overflow:hidden;background:#fff;box-shadow:0 22px 75px #30264024;color:#282431}
+#exportDialog[open]{display:flex;flex-direction:column}
+body:has(dialog[open]){overflow:hidden}
+.export-header{display:flex;align-items:center;justify-content:space-between;padding:24px 28px 18px}
+.export-header h2{margin:0;font-size:23px}
+.close-dialog{border:0;width:36px;height:36px;border-radius:50%;background:#f5f2f8;color:#6c6079}
+#exportDialog .body{padding:0 28px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+#exportDialog .body::-webkit-scrollbar{display:none}
+#exportDialog .body>label,.formats legend{font-weight:600;font-size:15px;color:#393140;margin:0 0 9px;padding:0}
+.scope{position:relative}
+.scope select{padding:12px 42px 12px 14px;appearance:none;background:#fff;cursor:pointer;text-overflow:ellipsis;border-radius:12px}
+.scope svg{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:#756782;pointer-events:none}
+#exportCount{color:#756982;font-size:13px;margin:7px 0 19px}
+.formats{border:0;margin:0;padding:0;min-width:0}
+.formats label{position:relative;display:flex;align-items:center;gap:13px;border-radius:15px;padding:13px 15px;margin:1px 0 10px;border:1px solid #e7e1ed;cursor:pointer;color:#312a3b;background:#fff}
+.formats label:has(input:checked){background:#f6f3fc;border-color:#9480ad}
+.formats label:has(input:focus-visible){outline:2px solid #89749d;outline-offset:1px}
+.formats input{order:3;margin:0 0 0 auto;width:18px;height:18px;accent-color:#302838;flex:none;cursor:pointer;padding:0}
+.file-icon{border-radius:12px;width:42px;height:42px;display:grid;place-items:center;background:#def1e9;color:#427a68;flex:none}
+#exportDialog .file-icon svg{width:23px;height:23px}
+.formats label+label .file-icon{background:#eee9f6;color:#806a9a}
+.formats strong,.formats small{display:block}.formats strong{font-size:16px}.formats small{font-size:13px;color:#756b80}
+.export-note{display:flex;gap:8px;margin:8px 0 4px;font-size:13px;color:#73687d;line-height:1.75}
+.export-note svg{margin-top:2px}
+#exportDialog .bottom{position:relative;display:grid;grid-template-columns:1fr 1.55fr;gap:12px;padding:20px 28px 26px;background:white}
+#downloadInfo{color:#437764;font-size:14px;margin:12px 0 0;overflow-wrap:anywhere}#downloadInfo[data-error]{color:#a43b40}
+#downloadExport:hover:not(:disabled){background:#40344d}
+@media(max-width:650px){
+ .account-id{gap:8px}.account-id h2{font-size:20px}.account-id .pill{padding:4px 9px;font-size:12px}
+ #openExport{padding:9px 11px;font-size:13px;gap:5px}.account-meta{gap:10px}
+ #enterDashboard,#copyBookingLink,#enterDashboard+a{flex:1 1 auto;font-size:14px;padding:12px 8px}#enterDashboard{flex-basis:100%}
+ .metric{padding:12px}.rows .metric strong{font-size:18px}
+ #exportDialog{max-height:calc(100dvh - 24px);border-radius:21px}
+ .export-header{padding:19px 18px 15px}.export-header h2{font-size:21px}
+ #exportDialog .body{padding:0 18px}#exportDialog .bottom{padding:16px 18px 19px;gap:9px}
+ #exportDialog .btn{padding:12px 8px}#exportScope{font-size:16px}
+ #exportCount{margin-bottom:16px}.formats label{gap:10px;padding:12px 11px}.formats small{font-size:12px}
+ .file-icon{width:36px;height:36px;border-radius:10px}
+}
+</style><style>
+@media (forced-colors: none) {
+  ::-webkit-scrollbar { width:6px; height:6px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:#c8bfd5; border-radius:8px; }
+  ::-webkit-scrollbar-thumb:hover { background:#978aa9; }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width:thin; scrollbar-color:#c8bfd5 transparent; }
+  }
+}
+</style>
+</head><body><main><header class="top"><div class="brand"><svg viewBox="0 0 24 26" aria-hidden="true"><path d="M4 10 3 2l7 4a13 13 0 0 1 4 0l7-4-1 8c2 2 3 5 2 8-1 4-5 6-10 6S3 22 2 18c-1-3 0-6 2-8Z" fill="currentColor"/><path d="M7 13h2m6 0h2" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>拍摄排单</div><button class="btn hidden" id="logout">退出登录</button></header><section class="hero"><h1 id="heading">自助预约，拍摄有序</h1><p id="subtitle">下载安装或打开网页，申请自己的摄影师账号。审核通过并获得额度后，创建场次、分享预约链接，客人填表后自动排单。</p></section><p class="error" id="error" role="status"></p><div id="view"></div><footer>公共版采用申请注册制，所有使用额度由运营者审核分配。<br>自行部署可使用自己的资源。<a href="https://github.com/birdisleeee/photography-booking-assistant" target="_blank" rel="noopener">开源项目与安装说明</a></footer></main><dialog id="confirmDialog"><h2>请再次确认</h2><p id="confirmation"></p><p class="error" id="confirmError"></p><div class="actions"><button class="btn" id="cancelConfirm">返回修改</button><button class="btn primary" id="acceptConfirm">确认提交</button></div></dialog>
+<dialog id="exportDialog" aria-labelledby="exportTitle">
+ <div class="export-header">
+  <h2 id="exportTitle">导出排单数据</h2>
+  <button class="close-dialog" type="button" id="closeExport" aria-label="关闭导出窗口"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+ </div>
+ <div class="body">
+  <label for="exportScope">导出范围</label>
+  <div class="scope"><select id="exportScope" disabled><option>正在读取场次…</option></select><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+  <p id="exportCount" role="status"></p>
+  <fieldset class="formats">
+   <legend>文件格式</legend>
+   <label>
+    <input type="radio" name="format" value="csv" checked>
+    <span class="file-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" height="16" width="18" rx="2"/><path d="M3 9h18M3 14h18M10 9v11"/></svg></span>
+    <span><strong>CSV 表格</strong><small>用 Excel 或 WPS 查看和对账</small></span>
+   </label>
+   <label>
+    <input type="radio" name="format" value="json">
+    <span class="file-icon"><svg viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v4q0 3-3 3 3 0 3 3v4a2 2 0 0 0 2 2h1M16 3h1a2 2 0 0 1 2 2v4q0 3 3 3-3 0-3 3v4a2 2 0 0 1-2 2h-1M11 12h2"/></svg></span>
+    <span><strong>JSON 备份</strong><small>保留场次、时段和预约明细</small></span>
+   </label>
+  </fieldset>
+  <div class="export-note"><svg viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></svg><span>文件含客人联系方式、备注和收款记录，请妥善保管。<br>不包含参考图和付款凭证原图。</span></div>
+  <p id="downloadInfo" role="status"></p>
+  <div id="copyFallback" hidden><label for="exportText">长按全选复制，或在浏览器打开账户页下载</label><textarea id="exportText" readonly></textarea></div>
+ </div>
+ <div class="bottom">
+  <button class="btn" id="cancelExport">取消</button>
+  <button class="btn primary" id="downloadExport" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>下载 CSV</span></button>
+ </div>
+</dialog>
+<dialog id="message" aria-labelledby="messageTitle" aria-describedby="messageRows">
+ <div class="body" tabindex="0" role="region" aria-label="留言内容">
+  <div class="message-heading"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></span><h2 id="messageTitle" tabindex="-1" autofocus>创作者留言</h2></div>
+  <div id="messageRows"></div>
+ </div>
+ <div class="bottom"><p id="messageError" role="alert" class="error"></p><p id="receiptHint"></p><button class="btn primary" id="messageRead" aria-describedby="receiptHint">知道了</button></div>
+</dialog>
 <script>
-const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),labels={pending:'待审核',active:'已批准',rejected:'申请未通过',suspended:'已停用'},quotaNames={events:'场次总数',orders:'预约记录总数',bytes:'图片与记录存储（MB）',notifications:'通知发送总次数',requestsPerDay:'每天接口请求上限'};
+const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),labels={pending:'待审核',active:'已批准',rejected:'申请未通过',suspended:'已停用'},quotaNames={events:'场次总数',orders:'预约记录总数',bytes:'图片与记录存储（MiB）',notifications:'通知发送总次数',requestsPerDay:'每天接口请求上限'};
 let current=null;
 async function api(path,data){const r=await fetch('/service/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});let j;try{j=await r.json()}catch{throw Error('服务暂时无法连接，请稍后重试')}if(!r.ok||!j.ok)throw Error(j.error||'操作未完成');return j}
 function error(e){$('error').textContent=e.message||String(e)}
@@ -18,23 +156,232 @@ function renderAuth(){
  $('registerForm').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));confirmAction('申请账号：'+data.username+'\n审核联系：'+data.contact+'\n申请将进入待审核状态，不会自动获得额度。',()=>api('register',data))};
 }
 const accountNotices={pending:'账号正在等待运营者批准和分配额度，当前无法创建场次或开放预约。',rejected:'本次注册申请未通过，当前无法创建场次或开放预约。请查看审核说明；如需补充资料或重新审核，请联系运营者。',suspended:'账号已被运营者停用，当前无法进入排单后台或接收新预约。请查看审核说明并联系运营者处理。'};
+function markOverflow(dialog){
+ const body=dialog.querySelector('.body');
+ function update(){body.classList.toggle('more',body.scrollHeight>body.clientHeight+body.scrollTop+2);}
+ body.onscroll=update;
+ const observer=new ResizeObserver(update);
+ observer.observe(body);dialog.addEventListener('close',()=>observer.disconnect(),{once:true});
+ update();
+}
+function receiptTime(at){
+ return new Date(at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+}
+function ownerReceipt(u){
+ if(!u.messageState)return '';
+ const confirmed=u.messageState==='read'&&u.messageReadAt;
+ return '<div class="receipt"><span class="pill '+(confirmed?'active':'pending')+'">'+(confirmed?'留言已确认':'留言待确认')+'</span>'+
+  (confirmed?'<time datetime="'+esc(u.messageReadAt)+'">'+esc(receiptTime(u.messageReadAt))+'（北京时间）</time>':'等待对方点击「知道了」')+'</div>';
+}
+function usageSummary(user,account){
+ if(user.status!=='active')return '';
+ const use=account?.usage;
+ if(!use)return '<p class="muted">暂时无法获取用量</p>';
+ return '<div class="usage-totals"><span>累计场次 '+esc(use.events)+'（含归档）</span><span>预约记录 '+esc(use.orders)+'（含取消）</span></div>';
+}
+function formatMessage(text,quota){
+ const rows=$('messageRows');
+ rows.replaceChildren();
+ for(const paragraph of text.trim().split(/\n\s*\n/)){
+  const p=document.createElement('p');
+  const contact=/QQ\s*(\d{5,12})(?!\d)/i.exec(paragraph);
+  if(contact){
+   const copy=document.createElement('button');
+   copy.type='button';copy.className='contact-copy';copy.title='复制 QQ 号';
+   copy.setAttribute('aria-label','复制 QQ 号 '+contact[1]);
+   const number=document.createElement('span');
+   number.textContent=contact[1];
+   const feedback=document.createElement('span');
+   feedback.setAttribute('role','status');
+   copy.append('QQ ',number,feedback);
+   let timer;
+   copy.onclick=async()=>{
+    clearTimeout(timer);
+    try{await navigator.clipboard.writeText(contact[1]);feedback.textContent=' 已复制';}
+    catch{const range=document.createRange();range.selectNodeContents(number);getSelection().removeAllRanges();getSelection().addRange(range);feedback.textContent=' 请手动复制';}
+    timer=setTimeout(()=>feedback.textContent='',2000);
+   };
+   p.append(paragraph.slice(0,contact.index),copy,paragraph.slice(contact.index+contact[0].length));
+  }else p.textContent=paragraph;
+  rows.append(p);
+ }
+ const heading=document.createElement('h3'),allowance=document.createElement('dl');
+ heading.textContent='调整后的额度';allowance.id='allocation';
+ for(const [name,amount,unit] of [
+  ['拍摄场次',quota.events,'场'],['预约记录',quota.orders,'单'],
+  ['图片与记录存储',quota.bytes/1048576,'MiB'],
+  ['通知发送',quota.notifications,'次'],['每日请求',quota.requestsPerDay,'次']
+ ]){
+   const row=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');
+   label.textContent=name;value.textContent=amount.toLocaleString('zh-CN')+' '+unit;
+   row.append(label,value);allowance.append(row);
+ }
+ rows.append(heading,allowance);
+}
+function wireMessage(u,message){
+ const dialog=$('message'),body=dialog.querySelector('.body'),button=$('messageRead');
+ formatMessage(u.reviewNote,u.quota);
+ const open=()=>{
+  $('messageError').textContent='';
+  button.textContent=message.read?'关闭':'知道了';
+  $('receiptHint').toggleAttribute('data-confirmed',message.read);
+  $('receiptHint').textContent=message.read?(message.readAt?'已于 '+receiptTime(message.readAt)+' 确认（北京时间）':'已确认'):
+   '点击后，创作者可查看确认时间。';
+  dialog.showModal();body.scrollTop=0;markOverflow(dialog);
+ };
+ $('showMessage').onclick=open;
+ button.onclick=async()=>{
+  if(message.read){dialog.close();return;}
+  button.disabled=true;
+  try{
+   const ack=await api('message-read',{id:message.id});
+   message.readAt=ack.readAt;message.read=true;
+   dialog.close();
+   if(new URLSearchParams(location.search).get('next')==='admin')location.replace('/t/'+u.slug+'/admin');
+  }catch(e){$('messageError').textContent=e.message;}
+  finally{button.disabled=false;}
+ };
+ if(!message.read)open();
+}
+
+function scheduleCSV(events){
+ function cell(value){
+  let text=String(value??'').replace(/\0/g,'');
+  if(/^[\s\u0000-\u001f\u200b-\u200f]*[=+@\-＝＋＠－]/u.test(text))text="'"+text;
+  return '"'+text.replace(/"/g,'""')+'"';
+ }
+ const rows=[['场次','场次状态','拍摄日期','拍摄时段','订单号','预约状态','CN','联系电话','角色','备注','来源','场次单价（元）','付款状态','价格类型','订单金额（元）','已收定金（元）','优惠原因','有参考图','有付款凭证','下单时间','客人确认时间','收款更新时间','付清时间','取消时间']];
+ for(const e of events)for(const o of e.orders){
+  const p=o.payment;
+  rows.push([e.name,e.status==='archived'?'已归档':'当前场次',o.date,o.timeSlot,
+   /^\d+(?:e\d+)?$/i.test(o.id)?"'"+o.id:o.id,o.cancelled?'已取消':'有效',o.cn,o.phone,o.character,o.remark,
+   {import:'历史导入',manual:'手动',online:'线上'}[o.source],e.price,
+   p.mode==='free'?'免单':{paid:'已支付',deposit:'已付定金',unpaid:'未支付'}[p.status],
+   {normal:'原价',discount:'优惠',free:'免单'}[p.mode],p.amount,p.depositAmount,p.reason,
+   o.hasReference?'是':'否',p.hasProof?'是':'否',o.createdAt,p.reportedAt,p.updatedAt,p.paidAt,o.cancelledAt]);
+ }
+ return rows.map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+}
+
+async function readSchedule(slug,signal){
+ const events=new Map();
+ let cursor=null;
+ do{
+  const r=await fetch('/t/'+slug+'/admin/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cursor}),signal});
+  const page=await r.json().catch(()=>null);
+  if(!r.ok||!page?.ok)throw Error(page?.error||'读取失败，请稍后重试');
+  for(const event of page.events){
+   const last=events.get(event.id);
+   if(last)last.orders.push(...event.orders);
+   else events.set(event.id,event);
+  }
+  cursor=page.next;
+ }while(cursor);
+ return {exportedAt:new Date().toISOString(),events:[...events.values()]};
+}
+
+function wireExport(u){
+ const dialog=$('exportDialog'),button=$('downloadExport'),scope=$('exportScope'),info=$('downloadInfo');
+ const webview=/Android.*;\s*wv\)/i.test(navigator.userAgent);
+ let controller,snapshot;
+ const format=()=>dialog.querySelector('input[name="format"]:checked').value;
+ const selected=()=>scope.value?snapshot.events.filter(e=>e.id===scope.value):snapshot.events;
+ function clear(){
+  info.textContent='';info.removeAttribute('data-error');
+  $('copyFallback').hidden=true;$('exportText').value='';
+ }
+ function update(){
+  clear();
+  const events=selected(),orders=events.flatMap(e=>e.orders);
+  const cancelled=orders.filter(o=>o.cancelled).length;
+  $('exportCount').textContent=events.length?events.length+' 个场次 · '+orders.length+' 条预约'+(cancelled?'（含 '+cancelled+' 条已取消）':''):'暂无可导出的场次';
+  button.querySelector('span').textContent=(webview?'复制 ':'下载 ')+format().toUpperCase();
+  button.disabled=!events.length||(!orders.length&&format()==='csv');
+  if(events.length&&!orders.length&&format()==='csv')info.textContent='暂无预约记录，可选 JSON 备份场次和时段。';
+ }
+ $('openExport').onclick=async()=>{
+  controller=new AbortController();
+  const {signal}=controller;
+  clear();snapshot=null;scope.disabled=true;button.disabled=true;
+  scope.replaceChildren(new Option('正在读取场次…',''));$('exportCount').textContent='';
+  dialog.querySelector('input[value="csv"]').checked=true;
+  button.querySelector('span').textContent=webview?'复制 CSV':'下载 CSV';
+  dialog.showModal();dialog.querySelector('.body').scrollTop=0;markOverflow(dialog);
+  try{
+   const data=await readSchedule(u.slug,signal);
+   if(signal.aborted)return;
+   snapshot=data;
+   scope.replaceChildren(new Option('全部场次',''),...data.events.map(e=>new Option(e.name+(e.status==='archived'?' · 已归档':''),e.id)));
+   scope.disabled=!data.events.length;
+   update();
+  }catch(e){
+   if(signal.aborted)return;
+   scope.replaceChildren(new Option('未能获取场次',''));
+   info.textContent=e.message+'，请关闭后重新打开。';info.setAttribute('data-error','');
+  }
+ };
+ dialog.onchange=()=>{if(snapshot)update();};
+ window.addEventListener('pagehide',()=>{if(dialog.open)dialog.close();},{once:true});
+ dialog.onclose=()=>{controller?.abort();snapshot=null;clear();scope.replaceChildren();};
+ $('closeExport').onclick=$('cancelExport').onclick=()=>dialog.close();
+ button.onclick=async()=>{
+  if(!snapshot)return;
+  const events=selected(),ext=format(),csv=ext==='csv';
+  const text=csv?scheduleCSV(events):JSON.stringify({version:1,exportedAt:snapshot.exportedAt,events},null,2);
+  const filename='拍摄排单-'+(scope.value||'全部场次')+'-'+snapshot.exportedAt.slice(0,10)+'.'+ext;
+  clear();
+  if(webview){
+   try{
+    await navigator.clipboard.writeText(text);
+    if(!dialog.open||!snapshot)return;
+    info.textContent='已复制 '+ext.toUpperCase()+'，请粘贴到本地文件中妥善保存。';
+   }catch{
+    if(!dialog.open||!snapshot)return;
+    $('copyFallback').hidden=false;$('exportText').value=text;$('exportText').select();
+   }
+  }else{
+   const file=new Blob([csv?'\uFEFF':'',text],{type:(csv?'text/csv':'application/json')+';charset=utf-8'});
+   const link=document.createElement('a');
+   link.href=URL.createObjectURL(file);link.download=filename;
+   dialog.append(link);link.click();link.remove();
+   setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+   info.textContent='已生成 '+filename+'，请在浏览器下载记录中查看。';
+  }
+  if(dialog.open)dialog.querySelector('.body').scrollTop=dialog.querySelector('.body').scrollHeight;
+ };
+}
 function renderAccount(j){
  current=j.user;const u=j.user,q=u.quota,usage=j.accountUsage?.usage||{},daily=j.accountUsage?.daily||{};$('heading').textContent='你好，'+u.name;$('subtitle').textContent='管理你的账号、预约链接和使用额度。';$('logout').classList.remove('hidden');
- const cells=Object.entries(quotaNames).map(([k,l])=>'<div class="metric"><small>'+l+'</small><strong>'+(k==='bytes'?(Math.ceil((usage.bytes||0)/1048576)+' / '+q.bytes/1048576):((k==='requestsPerDay'?daily.count:usage[k])||0)+' / '+q[k])+'</strong></div>').join('');
- $('view').innerHTML='<section class="card"><div class="inline"><h2>'+esc(u.name)+'</h2><span class="pill '+u.status+'">'+labels[u.status]+'</span></div><p class="muted">账号：'+esc(u.username)+'</p>'+(u.reviewNote?'<p class="details">审核说明：'+esc(u.reviewNote)+'</p>':'')+(u.status==='active'?'<div class="actions"><a id="enterDashboard" class="btn primary" href="/t/'+u.slug+'/admin">进入排单后台</a><a data-booking-link="/t/'+u.slug+'/" class="btn" href="/t/'+u.slug+'/">查看客人预约页</a><button class="btn" id="copyBookingLink">复制预约链接</button></div>':'<div class="notice">'+esc(accountNotices[u.status]||'账号当前不可用，请联系运营者确认状态。')+'</div>')+'</section><section class="card"><h2>已获批的使用额度</h2><div class="rows">'+cells+'</div><p class="quota-hint">场次和预约包含归档、取消记录；通知按每次发送尝试计数，失败重试也计入。存储以记录、图片和通知队列占用计；每日请求以 UTC 日界线计数。</p></section><section class="card yellow"><h2>申请增加额度</h2>'+(u.request?.status==='pending'?'<p class="notice">已有待审核额度申请，请等待处理。</p><p class="details">'+esc(quotaText(u.request.quota))+'\n'+esc(u.request.reason)+'</p>':'<p class="muted">填写你希望调整后的总额度。提交申请不会立即增加额度。</p><form id="quotaRequest">'+quotaForm(q)+'<label for="quotaReason">为什么需要增加？</label><textarea id="quotaReason" name="reason" maxlength="500" required></textarea><div class="actions"><button type="submit" class="btn primary">预览并申请</button></div></form>')+'</section>';
- if($('copyBookingLink'))$('copyBookingLink').onclick=()=>navigator.clipboard.writeText(location.origin+'/t/'+u.slug+'/').then(()=>{$('copyBookingLink').textContent='已复制'}).catch(()=>{error(Error('请从浏览器地址栏复制预约链接'))});
+ const cells=Object.entries(quotaNames).map(([k,l])=>'<div class="metric"><small>'+(k==='bytes'?'存储（MiB）':l)+'</small><strong>'+(k==='bytes'?(((usage.bytes||0)>0&&usage.bytes<1048576?'&lt; 1':Math.ceil((usage.bytes||0)/1048576))+' / '+q.bytes/1048576):((k==='requestsPerDay'?(daily.day===new Date().toISOString().slice(0,10)?daily.count:0):usage[k])||0)+' / '+q[k])+'</strong></div>').join('');
+ $('view').innerHTML='<section class="card"><div class="account-id"><h2>'+esc(u.name)+'</h2><span class="pill '+u.status+'">'+labels[u.status]+'</span>'+(u.status==='active'?'<button class="btn" id="openExport" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>导出数据</button>':'')+'</div><div class="account-meta"><span>账号：'+esc(u.username)+'</span>'+(j.creatorMessage?'<button type="button" id="showMessage" class="letter-link"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>创作者留言</button>':'')+'</div>'+(!j.creatorMessage&&u.reviewNote?'<p class="details">审核说明：'+esc(u.reviewNote)+'</p>':'')+(u.status==='active'?'<div class="actions"><a id="enterDashboard" class="btn primary" href="/t/'+u.slug+'/admin">进入排单后台</a><a data-booking-link="/t/'+u.slug+'/" class="btn" href="/t/'+u.slug+'/">查看客人预约页</a><button class="btn" id="copyBookingLink">复制通用链接</button></div>':'<div class="notice">'+esc(accountNotices[u.status]||'账号当前不可用，请联系运营者确认状态。')+'</div>')+'</section><section class="card"><h2>已获批的使用额度</h2><div class="rows">'+cells+'</div><p class="quota-hint">场次和预约包含已归档的场次和已取消的预约。通知每发送一次计一次，失败后重试也计入。图片、排单记录和待发送的通知共用存储额度。每日请求次数在北京时间早上 8 点重置。</p></section><section class="card yellow"><h2>申请增加额度</h2>'+(u.request?.status==='pending'?'<p class="notice">已有待审核额度申请，请等待处理。</p><p class="details">'+esc(quotaText(u.request.quota))+'\n'+esc(u.request.reason)+'</p>':'<p class="muted">填写你希望调整后的总额度。提交申请不会立即增加额度。</p><form id="quotaRequest">'+quotaForm(q)+'<label for="quotaReason">为什么需要增加？</label><textarea id="quotaReason" name="reason" maxlength="500" required></textarea><div class="actions"><button type="submit" class="btn primary">预览并申请</button></div></form>')+'</section>';
+ if(u.status==='active'){
+  wireExport(u);
+  if(j.creatorMessage)wireMessage(u,j.creatorMessage);
+ }
+ if($('copyBookingLink')){
+   let copiedTimer;
+   $('copyBookingLink').onclick=async function(){
+     const url=location.origin+'/t/'+u.slug+'/';
+     try{
+       await navigator.clipboard.writeText(url);
+       this.textContent='链接已复制';
+       clearTimeout(copiedTimer);
+       copiedTimer=setTimeout(()=>{this.textContent='复制通用链接';},2000);
+     }catch{window.prompt('请手动复制通用预约链接',url);}
+   };
+ }
  if($('quotaRequest'))$('quotaRequest').onsubmit=e=>{e.preventDefault();const quota=getQuota(e.target),reason=e.target.elements.reason.value;confirmAction('向运营者申请新的总额度：\n'+quotaText(quota)+'\n原因：'+reason,()=>api('quota-request',{quota,reason}))};
 }
 async function renderOwner(){
  const d=await api('owner/list'),p=d.policy;$('heading').textContent='申请审核与配额分发';$('subtitle').textContent='只有你的确认才能批准注册、分配额度或调整公共服务上限。';$('logout').classList.remove('hidden');
- $('view').innerHTML='<section class="card"><h2>公共服务上限</h2><form id="policyForm"><label class="check"><input name="registrationOpen" type="checkbox" '+(p.registrationOpen?'checked':'')+'>允许提交注册申请</label><div class="form-grid">'+[['maxActiveAccounts','最多获批账号数'],['maxAccounts','最多保存的账号申请数'],['maxPending','最多待审核申请数'],['globalRequestsPerDay','服务每天接口请求保护上限']].map(([k,l])=>'<div><label>'+l+'</label><input name="'+k+'" type="number" min="0" required value="'+(p[k]||0)+'"></div>').join('')+'</div><h3 style="margin-top:20px">所有获批账号可分配的总额度</h3>'+quotaForm(p.quotaBudget,'budget')+'<p class="quota-hint">已分配总额度不能超过这里的上限；修改服务上限不会自动给任何账号增加额度。</p><div class="actions"><button type="submit" class="btn primary">预览并保存上限</button></div></form><p class="muted">今日已接收接口请求：'+d.globalUsage.count+'</p><p class="muted">公共服务实际 SQLite 存储：'+(d.storage?.registryBytes==null?'本地模拟不统计':((d.storage.registryBytes+d.storage.tenantsBytes)/1048576).toFixed(2)+' MB')+'（账号及排单对象，不含原站点）</p></section><section class="card"><h2>账号与额度申请（'+d.users.length+'）</h2><div id="users">'+d.users.map(u=>'<article class="review"><h3>'+esc(u.name)+' · '+esc(u.username)+' <span class="pill '+u.status+'">'+labels[u.status]+'</span></h3><p class="details">联系方式：'+esc(u.contact)+'\n注册原因：'+esc(u.reason)+'</p>'+(u.request?'<p class="details">额度申请：'+esc(u.request.status)+'\n'+esc(quotaText(u.request.quota))+'\n原因：'+esc(u.request.reason)+'</p>':'')+'<button class="btn" data-review="'+u.id+'">审核并设置额度</button>'+(['pending','rejected'].includes(u.status)&&Object.values(u.quota).every(n=>n===0)?'<button class="btn" data-remove="'+u.id+'">移除空申请</button>':'')+'</article>').join('')+(d.users.length?'':'<p class="muted">尚无申请。不会预置或自动批准账号。</p>')+'</div></section>';
+ $('view').innerHTML='<section class="card"><h2>公共服务上限</h2><form id="policyForm"><label class="check"><input name="registrationOpen" type="checkbox" '+(p.registrationOpen?'checked':'')+'>允许提交注册申请</label><div class="form-grid">'+[['maxActiveAccounts','最多获批账号数'],['maxAccounts','最多保存的账号申请数'],['maxPending','最多待审核申请数'],['globalRequestsPerDay','服务每天接口请求保护上限']].map(([k,l])=>'<div><label>'+l+'</label><input name="'+k+'" type="number" min="0" required value="'+(p[k]||0)+'"></div>').join('')+'</div><h3 style="margin-top:20px">所有获批账号可分配的总额度</h3>'+quotaForm(p.quotaBudget,'budget')+'<p class="quota-hint">已分配总额度不能超过这里的上限；修改服务上限不会自动给任何账号增加额度。</p><div class="actions"><button type="submit" class="btn primary">预览并保存上限</button></div></form><p class="muted">今日已接收接口请求：'+d.globalUsage.count+'</p><p class="muted">公共服务实际 SQLite 存储：'+(d.storage?.registryBytes==null?'本地模拟不统计':((d.storage.registryBytes+d.storage.tenantsBytes)/1048576).toFixed(2)+' MiB')+'（账号及排单对象，不含原站点）</p></section><section class="card"><h2>账号与额度申请（'+d.users.length+'）</h2><div id="users">'+d.users.map(u=>'<article class="review"><h3>'+esc(u.name)+' · '+esc(u.username)+' <span class="pill '+u.status+'">'+labels[u.status]+'</span></h3>'+ownerReceipt(u)+usageSummary(u,d.usageById?.[u.id])+'<p class="details">联系方式：'+esc(u.contact)+'\n注册原因：'+esc(u.reason)+'</p>'+(u.request?'<p class="details">额度申请：'+esc(u.request.status)+'\n'+esc(quotaText(u.request.quota))+'\n原因：'+esc(u.request.reason)+'</p>':'')+'<button class="btn" data-review="'+u.id+'">审核并设置额度</button>'+(['pending','rejected'].includes(u.status)&&Object.values(u.quota).every(n=>n===0)?'<button class="btn" data-remove="'+u.id+'">移除空申请</button>':'')+'</article>').join('')+(d.users.length?'':'<p class="muted">尚无申请。不会预置或自动批准账号。</p>')+'</div></section>';
  $('policyForm').onsubmit=e=>{e.preventDefault();const f=e.target,next={expectedRevision:p.revision,registrationOpen:f.elements.registrationOpen.checked,quotaBudget:getQuota(f)};for(const k of ['maxActiveAccounts','maxAccounts','maxPending','globalRequestsPerDay'])next[k]=Number(f.elements[k].value);confirmAction('注册申请：'+(next.registrationOpen?'开放':'关闭')+'\n最多获批账号：'+next.maxActiveAccounts+'\n服务总额度：\n'+quotaText(next.quotaBudget)+'\n此操作不会自动批准账号。',()=>api('owner/policy',next))};
  document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(d.users.find(u=>u.id===b.dataset.review)));
  document.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{const u=d.users.find(u=>u.id===b.dataset.remove);confirmAction('移除未分配额度的空申请：'+u.username+'\n该账号的登录会话将失效。',()=>api('owner/remove-application',{id:u.id,expectedRevision:u.revision}))});
 }
 function review(u){
- const wrapper=document.createElement('section');wrapper.className='card';wrapper.id='reviewEditor';$('reviewEditor')?.remove();wrapper.innerHTML='<h2>审核 '+esc(u.username)+'</h2><form id="reviewForm"><label>审核结果</label><select name="status"><option value="active">批准使用并分配额度</option><option value="rejected">拒绝申请</option><option value="suspended">暂停账号</option></select>'+quotaForm(u.quota,'review')+'<div class="actions"><button class="btn" type="button" id="starterQuota">填入首批建议额度</button>'+(u.request?.status==='pending'?'<button class="btn" type="button" id="requestedQuota">采用申请数值</button>':'')+'</div><label>给申请者的审核说明</label><textarea name="note" maxlength="500">'+esc(u.reviewNote)+'</textarea><div class="actions"><button type="button" class="btn" id="cancelReview">返回列表</button><button class="btn primary" type="submit">预览审核结果</button></div></form>'; $('view').prepend(wrapper);wrapper.scrollIntoView({behavior:'smooth'});
- const f=$('reviewForm'),fill=q=>Object.keys(quotaNames).forEach(k=>f.elements[k].value=k==='bytes'?q[k]/1048576:q[k]);$('starterQuota').onclick=()=>fill({events:20,orders:200,bytes:100*1048576,notifications:600,requestsPerDay:1000});if($('requestedQuota'))$('requestedQuota').onclick=()=>fill(u.request.quota);$('cancelReview').onclick=()=>wrapper.remove();f.onsubmit=e=>{e.preventDefault();const next={id:u.id,expectedRevision:u.revision,status:f.elements.status.value,quota:getQuota(f),note:f.elements.note.value};confirmAction('账号：'+u.username+'\n审核结果：'+labels[next.status]+'\n分配额度：\n'+quotaText(next.quota)+'\n说明：'+next.note,()=>api('owner/review',next))};
+ const wrapper=document.createElement('section');wrapper.className='card';wrapper.id='reviewEditor';$('reviewEditor')?.remove();wrapper.innerHTML='<h2>审核 '+esc(u.username)+'</h2><form id="reviewForm"><label>审核结果</label><select name="status"><option value="active">批准使用并分配额度</option><option value="rejected">拒绝申请</option><option value="suspended">暂停账号</option></select>'+quotaForm(u.quota,'review')+'<div class="actions"><button class="btn" type="button" id="starterQuota">填入首批建议额度</button>'+(u.request?.status==='pending'?'<button class="btn" type="button" id="requestedQuota">采用申请数值</button>':'')+'</div><label>给申请者的审核说明</label><textarea placeholder="直接填写留言，段落间空一行。系统会在文末附上调整后的额度。" name="note" maxlength="500">'+esc(u.reviewNote)+'</textarea><label class="check"><input type="checkbox" name="notify">将说明作为创作者留言，下次打开时弹出并附上本次额度</label><div class="actions"><button type="button" class="btn" id="cancelReview">返回列表</button><button class="btn primary" type="submit">预览审核结果</button></div></form>'; $('view').prepend(wrapper);wrapper.scrollIntoView({behavior:'smooth'});
+ const f=$('reviewForm'),fill=q=>Object.keys(quotaNames).forEach(k=>f.elements[k].value=k==='bytes'?q[k]/1048576:q[k]);$('starterQuota').onclick=()=>fill({events:20,orders:200,bytes:100*1048576,notifications:600,requestsPerDay:1000});if($('requestedQuota'))$('requestedQuota').onclick=()=>fill(u.request.quota);$('cancelReview').onclick=()=>wrapper.remove();f.onsubmit=e=>{e.preventDefault();const next={id:u.id,expectedRevision:u.revision,status:f.elements.status.value,quota:getQuota(f),note:f.elements.note.value,notify:f.elements.notify.checked};confirmAction('账号：'+u.username+'\n审核结果：'+labels[next.status]+'\n分配额度：\n'+quotaText(next.quota)+'\n说明：'+next.note+(next.notify?'\n将向此账号弹出创作者留言':''),()=>api('owner/review',next))};
 }
 async function load(){try{const j=await api('me');$('error').textContent='';if(j.owner){await renderOwner()}else renderAccount(j)}catch(e){if(e.message==='请先登录'){renderAuth()}else error(e)}}
 $('logout').onclick=async()=>{try{await api('logout',{});location.href='/app'}catch(e){error(e)}};load();

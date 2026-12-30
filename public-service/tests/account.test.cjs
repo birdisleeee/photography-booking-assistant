@@ -1,0 +1,97 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {setup}=require('./harness.cjs');
+const quota={events:20,orders:200,bytes:100*1048576,notifications:600,requestsPerDay:1000};
+const cookieOf=r=>r.headers.get('Set-Cookie').split(';')[0];
+async function accounts(){
+ const {env,call,tenants,registryStorage}=await setup();
+ const owner=cookieOf(await call('/service/api/owner-login',{data:{key:env.OWNER_KEY}}));
+ const review=(id,revision,changes={})=>call('/service/api/owner/review',{cookie:owner,
+  data:{id,expectedRevision:revision,quota,status:'active',note:'',...changes}});
+ async function register(username,notice){
+  const r=await call('/service/api/register',{data:{username,name:'演示',password:'synthetic-passphrase',contact:'Example',reason:'Test'}});
+  const user=(await r.json()).user;
+  assert.equal((await review(user.id,0,notice)).status,200);
+  return {user,cookie:cookieOf(r)};
+ }
+ const first=await register('alice',{notify:true,note:'Welcome to the studio'});
+ const second=await register('bobbie');
+ return {owner,call,review,first,second,registryStorage,storage:tenants.get(first.user.id).ctx.storage};
+}
+test('only the intended account gets the latest message, acknowledgement is idempotent',async()=>{
+ const {owner,first,second,call,review,registryStorage}=await accounts();
+ const {cookie,user}=first;
+ const me=async cookie=>(await call('/service/api/me',{cookie})).json();
+ const notice=(await me(cookie)).creatorMessage;
+ assert.equal(notice.read,false);
+ assert.equal((await me(second.cookie)).creatorMessage,null);
+ const guest=await call('/t/alice/');
+ assert.equal(guest.status,200);assert.doesNotMatch(await guest.text(),/Welcome to the studio/);
+ assert.equal((await call('/t/alice/admin',{cookie})).headers.get('Location'),'/app?next=admin');
+ const read=(cookie,id)=>call('/service/api/message-read',{cookie,data:{id,userId:user.id}});
+ assert.equal((await read('',notice.id)).status,401);
+ assert.equal((await read(owner,notice.id)).status,401);
+ assert.equal((await read(second.cookie,notice.id)).status,409);
+ assert.equal((await review(user.id,1,{notify:true,note:'Updated'})).status,200);
+ assert.equal((await read(cookie,notice.id)).status,409);
+ const latest=(await me(cookie)).creatorMessage;assert.equal(latest.read,false);
+ const listUsers=async()=> (await (await call('/service/api/owner/list',{cookie:owner})).json()).users;
+ const before=(await listUsers()).find(x=>x.id===user.id);
+ assert.equal(before.messageReadAt,null);assert.equal(before.messageState,'unread');
+ const ack=await (await read(cookie,latest.id)).json();
+ assert(ack.ok&&Number.isFinite(Date.parse(ack.readAt)));
+ assert.equal((await (await read(cookie,latest.id)).json()).readAt,ack.readAt);
+ assert.equal((await registryStorage.get('audit:message:'+latest.id)).at,ack.readAt);
+ assert.equal((await registryStorage.list({prefix:'audit:message:'})).size,1);
+ assert.equal((await me(cookie)).creatorMessage.readAt,ack.readAt);
+ assert.equal((await me(cookie)).creatorMessage.read,true);
+ assert.equal((await me(cookie)).user.revision,2);
+ assert.equal((await call('/t/alice/admin',{cookie})).status,200);
+ const list=await (await call('/service/api/owner/list',{cookie:owner})).json();
+ assert.equal(list.users.find(x=>x.id===user.id).messageState,'read');
+ assert.equal(list.users.find(x=>x.id===user.id).messageReadAt,ack.readAt);
+ assert.deepEqual(list.usageById[user.id].quota,quota);
+ assert.equal((await review(user.id,2,{notify:true,note:' '})).status,400);
+});
+
+test('grant cannot undercut used records, storage reservations or daily requests',async()=>{
+ const {storage,first,review}=await accounts();
+ await storage.put('service:usage',{events:3,orders:12,bytes:81000,notifications:100});
+ await storage.put('service:daily',{day:new Date().toISOString().slice(0,10),count:20});
+ await storage.put('watch:q:example',{});
+ for(const partial of [{orders:10},{events:1},{bytes:82000},{notifications:99},{requestsPerDay:15}]){
+  assert.equal((await review(first.user.id,1,{quota:{...quota,...partial}})).status,409);
+  assert.equal((await storage.get('service:grant')).revision,1);
+ }
+ assert.equal((await review(first.user.id,1,{quota})).status,200);
+ assert.equal((await storage.get('service:usage')).orders,12);
+});
+
+test('exports require the correct active session and contain only schedule fields',async()=>{
+ const {first,second,call,review,storage,owner}=await accounts();
+ const {cookie}=first,path='/t/alice/admin/api/export';
+ for(const c of ['',owner,second.cookie])assert.equal((await call(path,{cookie:c,data:{}})).status,401);
+ assert.equal((await call(path,{cookie})).status,405);
+ const empty=await (await call(path,{cookie,data:{}})).json();assert.deepEqual(empty.events,[]);
+ const event={name:'Test',year:2027,dates:['5月1日'],shootDates:{'5月1日':'2027-05-01'},slots:['12:30-13:00'],
+  price:65,publicConfig:{wechat:'DO-NOT-INCLUDE'},requestId:crypto.randomUUID(),expectedActiveId:null};
+ const publish=data=>call('/t/alice/admin/api/event-publish',{cookie,data});
+ const ev=(await (await publish(event)).json()).event;
+ const booking={eventId:ev.id,date:'5月1日',timeSlot:'12:30-13:00',cn:'Test',phone:'13900000000',character:'Example',requestId:crypto.randomUUID()};
+ const {id}=await (await call('/t/alice/api/order',{data:booking})).json();
+ assert.equal((await call('/t/alice/admin/api/payment-record',{cookie,data:{id,payment:{status:'deposit',mode:'normal',amount:65,depositAmount:25}}})).status,200);
+ assert.equal((await call('/t/alice/api/cancel',{data:{id,phone:booking.phone}})).status,200);
+ assert.equal((await publish({...event,expectedActiveId:ev.id,requestId:crypto.randomUUID()})).status,200);
+ const res=await call(path,{cookie,data:{userId:second.user.id}});
+ assert.equal(res.headers.get('Cache-Control'),'no-store');
+ const out=await res.json();assert.equal(out.next,null);assert.equal(out.events.length,2);
+ const archived=out.events[1],o=archived.orders[0];
+ assert.equal(archived.status,'archived');assert.equal(o.date,'2027-05-01');assert.equal(o.cancelled,true);
+ assert.equal(o.payment.amount,65);assert.equal(o.payment.depositAmount,25);
+ assert.doesNotMatch(JSON.stringify(out),/DO-NOT-INCLUDE|password|internal-only|requestId/);
+ const cursor={event:0,offset:0,revision:(await storage.get('service:usage')).dataRevision};
+ assert.equal((await call('/t/alice/admin/api/config',{cookie,data:{price:50}})).status,200);
+ assert.equal((await call(path,{cookie,data:{cursor}})).status,409);
+ assert.equal((await review(first.user.id,1,{status:'suspended'})).status,200);
+ assert.equal((await call(path,{cookie,data:{}})).status,404);
+});

@@ -69,6 +69,14 @@ async function main(){
  assert.equal((await hc(prefix+'/admin/api/payment-record?ev='+he.id,{cookie,data:{id:ho.id,payment:{mode:'discount',amount:20,status:'paid',reason:'Synthetic',proof}}})).status,200);
  assert.equal((await hc(prefix+'/admin/api/payment-proof?ev='+he.id,{cookie,data:{id:ho.id}})).data.proof.data,proof.data);
  assert((await hs.get('v:e:'+he.id+'/proof:'+ho.id)).imageVersion);assert.equal(hosted.env.IMAGE_BUCKET.map.size,1);
+ const getImage=hosted.env.IMAGE_BUCKET.get;
+ hosted.env.IMAGE_BUCKET.get=async()=>{throw Error('An export must not read attachment bytes')};
+ const exported=await hc(prefix+'/admin/api/export',{cookie,data:{}});
+ hosted.env.IMAGE_BUCKET.get=getImage;
+ assert.equal(exported.status,200);
+ const row=exported.data.events[0].orders[0];
+ assert(row.hasReference&&row.payment.hasProof);assert.equal(row.payment.amount,20);
+ assert(!JSON.stringify(exported.data).includes(proof.data));
  const grant=await hs.get('service:grant'),usage=await hs.get('service:usage');await hs.put('service:grant',{...grant,quota:{...grant.quota,bytes:usage.bytes}});
  const bigger=new Uint8Array(png.length+1000);bigger.set(png);const puts=hosted.env.IMAGE_BUCKET.puts;assert.equal((await upload(bigger)).status,429);assert.equal(hosted.env.IMAGE_BUCKET.puts,puts);assert.deepEqual(await hs.get('service:usage'),usage);
  await hs.put('service:grant',grant);

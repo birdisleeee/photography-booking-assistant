@@ -8,7 +8,7 @@ export async function enforceCommitQuota(tx,staged,readCache,notices,preview=fal
  for(const [key,value] of staged){const old=await tx.get('v:'+key);const size=typeof value==='string'?new TextEncoder().encode(value).length:value.byteLength;bytes+=size-(old?.size||0)+(old?0:256);if(/^e:[^/]+\/o:/.test(key)&&!old)orders++;if(key==='events')events=JSON.parse(value).length;if(/^e:[^/]+\/records$/.test(key)){const before=JSON.parse(readCache.get(key)||'[]');orders+=Math.max(0,JSON.parse(value).length-before.length);}}
  const pending=(await tx.list({prefix:'watch:q:'})).size;
  if(events>grant.quota.events||orders>grant.quota.orders||bytes+pending*2048+notices.length*2048>grant.quota.bytes)bad('本账户额度不足，请在账户页向运营者申请额度',429);
- if(!preview)await tx.put('service:usage',{...used,events,orders,bytes});
+ if(!preview)await tx.put('service:usage',{...used,events,orders,bytes,dataRevision:(used.dataRevision||0)+1});
 }
 export async function canNotify(tx){const g=await tx.get('service:grant'),u=await tx.get('service:usage')||{};return g?.status==='active'&&(u.notifications||0)<g.quota.notifications;}
 export async function permitNotificationAttempt(storage){return storage.transaction(async tx=>{if(!await canNotify(tx))return false;const u=await tx.get('service:usage')||{events:0,orders:0,bytes:0,notifications:0};await tx.put('service:usage',{...u,notifications:(u.notifications||0)+1});return true;});}

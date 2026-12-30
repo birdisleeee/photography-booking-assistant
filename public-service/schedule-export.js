@@ -1,0 +1,54 @@
+import {readStored} from './core/image-storage.js';
+import {bad,json} from './security.js';
+
+// Only schedule fields travel to the browser. Never include account settings,
+// notification destinations, raw attachments, proof data or internal references.
+function booking(o,ev,imported=false){
+ const p=o.payment||{};
+ return {
+  id:o.id||'',date:ev.shootDates?.[o.date]||o.date,timeSlot:o.timeSlot||o.time,
+  cn:o.cn,phone:o.phone||'',character:o.character,remark:o.remark||'',
+  source:imported?'import':o.manual?'manual':'online',createdAt:o.createdAt||null,
+  cancelled:!!o.cancelled,cancelledAt:o.cancelledAt||null,hasReference:!!o.hasAttach,
+  payment:{
+   status:p.status||(o.paid?'paid':'unpaid'),mode:p.mode||null,amount:p.amount??o.amount??null,
+   depositAmount:p.depositAmount??null,reason:p.reason||'',hasProof:!!p.proof,
+   updatedAt:p.updatedAt||null,paidAt:o.paidAt||null,reportedAt:o.paymentReportedAt||null
+  }
+ };
+}
+
+export async function exportSchedule(ctx,env,params){
+ const s=ctx.storage,revision=(await s.get('service:usage'))?.dataRevision||0;
+ const cursor=params?.cursor||{event:0,offset:0,revision};
+ if(cursor.revision!==revision)bad('排单有更新，请重新导出以获取完整数据',409);
+ if(![cursor.event,cursor.offset].every(v=>Number.isSafeInteger(v)&&v>=0))bad('导出位置无效');
+ async function read(key,fallback){
+  const meta=await s.get('v:'+key);
+  if(!meta){
+   if(fallback!==undefined)return fallback;
+   bad('预约记录不完整，未生成文件，请联系运营者',409);
+  }
+  const raw=await readStored(s,env,ctx,key,{...meta,proofs:undefined});
+  return JSON.parse(raw);
+ }
+ const list=await read('events',[]),events=[];
+ let {event,offset}=cursor,remaining=200;
+ // Bound work per request and reject mixed snapshots if orders change between pages.
+ while(event<list.length&&remaining>0&&events.length<20){
+  const ev=list[event],prefix='e:'+ev.id+'/';
+  const ids=await read(prefix+'orders',[]),records=ev.imported?await read(prefix+'records',[]):[];
+  const orders=[],end=Math.min(ids.length+records.length,offset+remaining);
+  if(offset>end)bad('导出位置无效');
+  for(let i=offset;i<Math.min(end,ids.length);i+=20){
+   const batch=ids.slice(i,Math.min(end,i+20));
+   orders.push(...await Promise.all(batch.map(async id=>booking(await read(prefix+'o:'+id),ev))));
+  }
+  for(let i=Math.max(ids.length,offset);i<end;i++)orders.push(booking(records[i-ids.length],ev,true));
+  const {id,name,year,status,dates,shootDates,slots,price,createdAt}=ev;
+  events.push({id,name,year,status,dates,shootDates,slots,price,createdAt,booked:await read(prefix+'booked',{}),orders});
+  remaining-=orders.length;
+  if(end===ids.length+records.length){event++;offset=0;}else offset=end;
+ }
+ return json({ok:true,events,next:event<list.length?{event,offset,revision}:null});
+}

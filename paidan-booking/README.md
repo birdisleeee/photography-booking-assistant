@@ -15,8 +15,8 @@
 ### 怎么用
 
 1. 摄影师在后台“新开一届”，设置名称、日期、时段、单价、拍摄须知和联系方式。
-2. 先看客人页面预览，确认后发布。预约链接保持不变，内容切换到新一届。
-3. 把预约链接发给客妹。提交后自动占用时段，同时预约同一时段时只接受一单；网络重试不会重复生成订单。
+2. 预览客人页面，确认后发布。打开本届时间表，点右上角的「客人预约链接」即可复制。
+3. 把复制的链接发给客人。归档后，旧链接会提示本届预约已关闭。每个时段只接受一单，网络重试不会重复生成订单。
 4. 在时间表查看拍摄安排，点击卡片编辑信息，或从付款胶囊登记收款。
 5. 拍摄结束后可以手动归档。原订单、备注和收款记录继续保留；新开一届也会自动归档上一届。
 
@@ -134,8 +134,8 @@ Deploy it as a website for desktop and mobile browsers. A fresh instance has no 
 ### How it works
 
 1. Create an event in the dashboard with its name, dates, time slots, standard price, shoot instructions, and contact details.
-2. Preview the client page and confirm publication. The booking URL stays the same when you switch to a new event.
-3. Share the client URL. Submitting a booking reserves the chosen slot; concurrent requests for the same slot accept only one booking, and request retries do not create duplicate bookings.
+2. Preview the client page and confirm publication. Select **客人预约链接** at the top right of the schedule to copy a link for that event.
+3. Share the link with clients. After you archive the event, the link shows that booking has closed. Each slot accepts only one booking, even when a request is retried.
 4. View the schedule, open a booking card to edit details, or use its payment badge to record payment.
 5. Archive the event when finished. Existing bookings, notes, and payment records remain available. Publishing a new event also archives the previous one.
 

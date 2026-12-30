@@ -16,8 +16,10 @@
 2. 注册后是“待审核”，所有配额为 0，不能创建场次或开放预约。
 3. 运营者审核后明确分配场次、预约记录、存储、通知和每日接口请求额度。批准账号数也受运营者设置的总上限控制。
 4. 登录账户页，进入自己的排单后台，创建并发布第一届。
-5. 复制或通过 APK 分享自己的预约链接，发给客人填写。其他摄影师的资料和订单不会混入。
+5. 在本届时间表右上角点「客人预约链接」，看到「链接已复制」后粘贴给客人。归档后，旧链接会提示本届预约已关闭。
 6. 增加额度时填写期望的**新总额度**及原因，等待运营者批准；提交申请不代表生效。
+
+如需留存排单，用浏览器打开后台，进入侧栏的「账户与额度」，点击「导出数据」。选好场次，下载 CSV 用 Excel 或 WPS 查看，或下载 JSON 保留场次和时段信息。图片原件需要另行保存。收到创作者留言时，点「知道了」会向运营者确认已读。
 
 目前小规模开放，是否批准和具体额度以运营者审核为准。公共服务需要联网，没有离线提交、自动核款或 Android 系统推送功能；提醒仍使用后台已配置的 Webhook、企业微信、飞书、Telegram 或邮件。公共账号自己的通知配置不使用作者的通知账号。
 
@@ -27,7 +29,9 @@
 
 运营入口为同域名 `/owner`。使用与任何私人站点不同的 `OWNER_KEY` 登录，审核账号、设置服务总上限、批准或暂停账号。默认配置下注册关闭且可分配额度为 0；部署者须明确设置后开放。
 
-建议首批范围可以是最多批准 3 个账号，每人 20 届、200 条预约、100 MiB 存储及 600 次通知尝试。界面的“首批建议额度”只是填入表单，仍须运营者二次确认，并受总额度约束；不会根据注册自动赠送。
+建议首批范围可以是最多批准 3 个账号，每人 20 届、200 条预约、100 MiB 存储、600 次通知尝试和每天 1,000 次请求。界面的“首批建议额度”只是填入表单，仍须运营者二次确认，并受总额度约束；不会根据注册自动赠送。
+
+勾选发送创作者留言后，摄影师下次进入时会看到留言和本次额度。账号旁会显示「留言待确认」，对方点击「知道了」后显示确认时间。用量统计只显示数量，无法据此判断对方是否正在浏览页面。
 
 停用账号会停止访问与后续通知，但保留订单资料；历史已分配容量仍纳入总额度。存储配额包含记录、审计和图片的逻辑负载，以及队列预留量，平台实际物理存储还有索引、页和元数据开销。不能把应用显示的逻辑用量当成精确的 Cloudflare 账单数据。
 
@@ -61,6 +65,8 @@
 The hosted service lets photographers install the Android APK or open the website, apply for an account, and use their own booking dashboard **after operator approval and explicit quota allocation**. Clients submit bookings through that photographer's link without installing the app or creating a photographer account.
 
 [Hosted application](https://public-paidan.nyachu.site/app) · [Android APK](https://public-paidan.nyachu.site/download/app.apk)
+
+Use **客人预约链接** on an event schedule to copy its booking link. Archived links show a closed notice. In a browser, go to **账户与额度 → 导出数据** to export selected events as CSV or JSON. Save original images separately. Selecting **知道了** on a creator message confirms receipt to the operator.
 
 New accounts are pending with zero quotas. Operators manually approve accounts and allocate event, booking-record, storage, notification-attempt, and daily-request limits. Requests for additional capacity never take effect automatically. Each photographer's data is isolated in a separate Durable Object; the public deployment has its own application, KV, DO namespaces, and secrets. Account-level platform allowances are still shared if it uses the same Cloudflare account as another application.
 

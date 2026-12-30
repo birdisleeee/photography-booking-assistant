@@ -17,7 +17,7 @@ export class Registry {
    if(!policy.globalRequestsPerDay)bad('公共服务正在准备中，请稍后再试',503);const day=new Date().toISOString().slice(0,10);const u=await storage.get('global:requests');const n=u?.day===day?u.count:0;if(n>=policy.globalRequestsPerDay)bad('公共服务今日请求额度已用完，请稍后再试',429);await this.limit('ip:'+ip,180,60000);await storage.put('global:requests',{day,count:n+1});return json({ok:true});
   }
   if(path==='/internal/resolve'){
-   const s=await this.session(r),slug=url.searchParams.get('slug'),id=await storage.get('slug:'+slug),u=id&&await storage.get('user:'+id);if(!u||u.status!=='active')bad('该预约页面暂未开放',404);if(url.searchParams.get('admin')==='1'&&s?.userId!==u.id)bad('请登录自己的账户',401);return json({ok:true,user:publicUser(u)});
+   const s=await this.session(r),slug=url.searchParams.get('slug'),id=await storage.get('slug:'+slug),u=id&&await storage.get('user:'+id);if(!u||u.status!=='active')bad('该预约页面暂未开放',404);if(url.searchParams.get('admin')==='1'&&s?.userId!==u.id)bad('请登录自己的账户',401);return json({ok:true,user:publicUser(u),unread:!!u.messageId&&!u.messageReadAt});
   }
   const s=await this.session(r);
   if(path==='/internal/owner-login'){await this.limit('owner:global',30,60000);await this.limit('owner:'+ip,5,60000);const d=await readJSON(r);if(!same(d.key,this.env.OWNER_KEY))bad('运营密钥无效',401);const token=await this.loginSession({owner:true});return json({ok:true},200,{'Set-Cookie':sessionCookie(token)});}
@@ -31,12 +31,31 @@ export class Registry {
    await this.limit('auth:global',60,60000);await this.limit('login:'+ip,5,60000);const d=await readJSON(r);if(typeof d.username!=='string'||!/^[a-z][a-z0-9_-]{3,23}$/.test(d.username)||typeof d.password!=='string'||d.password.length>128)bad('账号或密码无效',401);await this.limit('login-account:'+await digest(d.username),10,60000);const id=await storage.get('username:'+d.username),u=id&&await storage.get('user:'+id);const salt=u?.salt||'dummy-password-salt';const h=await passwordHash(d.password,salt);if(!u||!same(h,u.passwordHash))bad('账号或密码无效',401);const token=await this.loginSession({userId:id});return json({ok:true,user:publicUser(u)},200,{'Set-Cookie':sessionCookie(token)});
   }
   if(path==='/service/api/logout'){const token=cookies(r).pb_session;if(s&&/^[a-f0-9]{64}$/.test(token||''))await storage.delete('session:'+await digest(token));return json({ok:true},200,{'Set-Cookie':sessionCookie('',0)});}
-  if(path==='/service/api/me'){if(!s)bad('请先登录',401);if(s.owner)return json({ok:true,owner:true});const u=await storage.get('user:'+s.userId);if(!u)bad('请先登录',401);return json({ok:true,user:publicUser(u)});}
+  if(path==='/service/api/me'){if(!s)bad('请先登录',401);if(s.owner)return json({ok:true,owner:true});const u=await storage.get('user:'+s.userId);if(!u)bad('请先登录',401);
+   return json({ok:true,user:publicUser(u),creatorMessage:u.messageId&&u.status==='active'?{id:u.messageId,read:!!u.messageReadAt,readAt:u.messageReadAt||null}:null});
+  }
+  if(path==='/service/api/message-read'){
+   if(!s?.userId)bad('请先登录',401);
+   const d=await readJSON(r),key='user:'+s.userId,u=await storage.get(key);
+   if(!u?.messageId||u.status!=='active'||u.messageId!==d?.id)bad('留言已更新，请刷新页面',409);
+   if(!u.messageReadAt){
+    u.messageReadAt=new Date().toISOString();
+    await storage.transaction(async tx=>{
+     await tx.put(key,u);
+     await tx.put('audit:message:'+u.messageId,{action:'message-confirmed',id:u.id,messageId:u.messageId,at:u.messageReadAt});
+    });
+   }
+   return json({ok:true,readAt:u.messageReadAt});
+  }
   if(path==='/service/api/quota-request'){
    if(!s?.userId)bad('请先登录',401);await this.limit('apply:'+s.userId,3,86400000);const d=await readJSON(r),u=await storage.get('user:'+s.userId);if(u.request?.status==='pending')bad('已有待审核申请，请等待运营者处理',409);if(typeof d.reason!=='string'||!d.reason.trim()||d.reason.length>500)bad('请填写申请原因');const desired=validateQuota(d.quota);u.request={id:crypto.randomUUID(),quota:desired,reason:d.reason.trim(),status:'pending',createdAt:new Date().toISOString()};u.revision++;await storage.put('user:'+u.id,u);return json({ok:true,user:publicUser(u)});
   }
   if(!path.startsWith('/service/api/owner/'))bad('not found',404);if(!s?.owner)bad('仅运营者可操作',403);
-  if(path.endsWith('/list')){const list=await storage.list({prefix:'user:'});let tenantsBytes=0;for(const u of list.values()){if(!u.quota.bytes)continue;const stub=this.env.TENANTS.get(this.env.TENANTS.idFromName(u.id));const r=await stub.fetch(new Request('https://internal/service/usage',{headers:{'X-Service-Key':this.env.INTERNAL_KEY}}));if(r.ok)tenantsBytes+=(await r.json()).physicalBytes||0;}return json({ok:true,policy,users:[...list.values()].map(u=>({...publicUser(u),contact:u.contact,reason:u.reason})),globalUsage:await storage.get('global:requests')||{count:0},storage:{registryBytes:storage.sql?.databaseSize??null,tenantsBytes}});}
+  if(path.endsWith('/list')){const list=await storage.list({prefix:'user:'});let tenantsBytes=0;const usageById={};for(const u of list.values()){if(!u.quota.bytes)continue;const stub=this.env.TENANTS.get(this.env.TENANTS.idFromName(u.id));const r=await stub.fetch(new Request('https://internal/service/usage',{headers:{'X-Service-Key':this.env.INTERNAL_KEY}}));if(r.ok){
+    const {physicalBytes,usage,quota,daily}=await r.json();
+    tenantsBytes+=physicalBytes||0;usageById[u.id]={usage,quota,daily};
+   }}
+   return json({ok:true,policy,usageById,users:[...list.values()].map(u=>({...publicUser(u),contact:u.contact,reason:u.reason,messageReadAt:u.messageReadAt||null,messageState:u.messageId?(u.messageReadAt?'read':'unread'):null})),globalUsage:await storage.get('global:requests')||{count:0},storage:{registryBytes:storage.sql?.databaseSize??null,tenantsBytes}});}
   const d=await readJSON(r);
   if(path.endsWith('/image-storage')){
    if(d.action==='selftest'&&!d.id)return imageMaintenance(new Request(r.url,{method:'POST',body:JSON.stringify(d)}),this.env,{storage:this.storage,id:{toString:()=> 'registry-selftest'}},async()=>null);
@@ -53,7 +72,11 @@ export class Registry {
   }
   if(!path.endsWith('/review'))bad('not found',404);const u=await storage.get('user:'+d.id);if(!u)bad('账户不存在',404);if(d.expectedRevision!==u.revision)bad('申请已变化，请刷新',409);if(!['active','rejected','suspended'].includes(d.status)||typeof d.note!=='string'||d.note.length>500)bad('审核内容无效');const q=validateQuota(d.quota);if(d.status==='active'&&(!q.events||!q.orders||!q.bytes||!q.requestsPerDay))bad('批准时请明确分配场次、订单、存储和每日请求额度');const users=await storage.list({prefix:'user:'});if(d.status==='active'&&[...users.values()].filter(x=>x.id!==u.id&&x.status==='active').length>=policy.maxActiveAccounts)bad('获批账号数已达上限，请先向运营者申请');for(const k of QUOTA_FIELDS){const sum=[...users.values()].filter(x=>x.id!==u.id).reduce((n,x)=>n+x.quota[k],0)+q[k];if(sum>policy.quotaBudget[k])bad('超过公共服务总额度，请先由运营者调整服务上限');}
   const next={...u,status:d.status,quota:q,revision:u.revision+1,reviewNote:d.note,reviewedAt:new Date().toISOString()};if(next.request)next.request={...next.request,status:d.status==='active'?'approved':'rejected',reviewNote:d.note};
-  const stub=this.env.TENANTS.get(this.env.TENANTS.idFromName(u.id));const response=await stub.fetch(new Request('https://internal/service/grant',{method:'POST',headers:{'X-Service-Key':this.env.INTERNAL_KEY,'Content-Type':'application/json'},body:JSON.stringify({userId:u.id,slug:u.slug,status:next.status,quota:q,revision:next.revision})}));if(!response.ok)bad('账户额度未更新，请重试',503);
-  await storage.transaction(async tx=>{await tx.put('user:'+u.id,next);await tx.put('audit:'+crypto.randomUUID(),{action:'account-review',id:u.id,at:next.reviewedAt,before:{status:u.status,quota:u.quota},after:{status:next.status,quota:q},note:d.note});});return json({ok:true,user:publicUser(next)});
+  // The message and its quota always belong to the same review.
+  if(d.notify===true&&(d.status!=='active'||!d.note.trim()))bad('请在批准使用时填写创作者留言');
+  next.messageId=d.notify===true?crypto.randomUUID():null;
+  next.messageReadAt=null;
+  const stub=this.env.TENANTS.get(this.env.TENANTS.idFromName(u.id));const response=await stub.fetch(new Request('https://internal/service/grant',{method:'POST',headers:{'X-Service-Key':this.env.INTERNAL_KEY,'Content-Type':'application/json'},body:JSON.stringify({userId:u.id,slug:u.slug,status:next.status,quota:q,revision:next.revision})}));if(response.status===409)bad((await response.json()).error,409);if(!response.ok)bad('账户额度未更新，请重试',503);
+  await storage.transaction(async tx=>{await tx.put('user:'+u.id,next);await tx.put('audit:'+crypto.randomUUID(),{action:'account-review',id:u.id,messageId:next.messageId,at:next.reviewedAt,before:{status:u.status,quota:u.quota},after:{status:next.status,quota:q},note:d.note});});return json({ok:true,user:publicUser(next)});
  }
 }

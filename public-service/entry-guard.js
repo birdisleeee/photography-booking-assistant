@@ -3,14 +3,14 @@ import {bad,cookies} from './security.js';
 // Reject unknown routes and cheap malformed requests before touching a Durable Object.
 const serviceMethods=new Map([
  ['/service/api/register','POST'],['/service/api/login','POST'],['/service/api/owner-login','POST'],
- ['/service/api/logout','POST'],['/service/api/me','GET'],['/service/api/quota-request','POST'],
+ ['/service/api/logout','POST'],['/service/api/me','GET'],['/service/api/message-read','POST'],['/service/api/quota-request','POST'],
  ['/service/api/owner/image-storage','POST'],['/service/api/owner/list','GET'],['/service/api/owner/policy','POST'],['/service/api/owner/review','POST'],
  ['/service/api/owner/remove-application','POST'],['/service/api/owner/revoke-owner-sessions','POST'],
 ]);
 const guestMethods=new Map([['/api/event','GET'],['/api/events','GET'],['/api/booked','GET'],
  ['/api/order','POST'],['/api/paid','POST'],['/api/my-orders','POST'],['/api/cancel','POST'],['/api/attach','POST']]);
 const adminPosts=new Set(['events','orders','event-publish','event-archive','release','book','paid-toggle',
- 'attach-meta','config','slot','payment-proof','order-update','payment-record','watch-test']);
+ 'export','attach-meta','config','slot','payment-proof','order-update','payment-record','watch-test']);
 const unavailable=new Set(['event-new','event-import','records-merge','mark-paid']);
 export function classifyEntry(request){
  const url=new URL(request.url),path=url.pathname;
@@ -18,7 +18,7 @@ export function classifyEntry(request){
  let method,group='',maxBody=12000;
  if(['/','/app','/owner','/health','/favicon.ico'].includes(path))method='GET';
  else if(path==='/download/app.apk'){method='GET';group='download';}
- else if(serviceMethods.has(path)){method=serviceMethods.get(path);if(['/service/api/register','/service/api/login','/service/api/owner-login'].includes(path))group='auth';}
+ else if(serviceMethods.has(path)){method=serviceMethods.get(path);if(['/service/api/register','/service/api/login','/service/api/owner-login'].includes(path))group='auth';if(path==='/service/api/message-read')group='write';}
  else{
   const match=path.match(/^\/t\/[a-z][a-z0-9_-]{3,23}(\/.*)?$/);if(!match)bad('页面不存在',404);
   const local=match[1]||'/';
@@ -30,6 +30,7 @@ export function classifyEntry(request){
   else if(local==='/admin/api/watch-settings'){method=request.method==='GET'?'GET':'POST';}
   else if(local.startsWith('/admin/api/')){
    const action=local.slice('/admin/api/'.length);if(unavailable.has(action))bad('公共服务不开放该接口',403);
+   if(action==='export')group='download';
    if(!adminPosts.has(action))bad('页面不存在',404);method='POST';maxBody=action==='payment-record'?8*1024*1024:64000;
   }else bad('页面不存在',404);
  }
@@ -42,7 +43,7 @@ export function classifyEntry(request){
  }
  // This is only a cheap rejection. A syntactically valid cookie still needs server-side authorization.
  const owner=path.startsWith('/service/api/owner/');
- const member=['/service/api/me','/service/api/quota-request'].includes(path)||/^\/t\/[^/]+\/(admin(?:\/|$)|api\/attach\/)/.test(path);
+ const member=['/service/api/me','/service/api/quota-request','/service/api/message-read'].includes(path)||/^\/t\/[^/]+\/(admin(?:\/|$)|api\/attach\/)/.test(path);
  if((owner||member)&&! /^[a-f0-9]{64}$/.test(cookies(request).pb_session||''))bad(owner?'仅运营者可操作':'请先登录',owner?403:401);
  return {group,maxBody};
 }

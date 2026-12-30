@@ -11,14 +11,13 @@ function page(source,slug,admin){
  const prefix='/t/'+slug;
  let s=source.replace(/(['"])\/(api(?:\/|\?|['"])|admin(?:\/|\?|['"])|\?event-preview)/g,(_,q,rest)=>q+prefix+'/'+rest);
  s=s.replace("const KEY = new URLSearchParams(location.search).get('key') || '';","const KEY = 'session';");
- const inject=`<style>.service-toolbar{position:fixed;right:14px;bottom:14px;z-index:250;display:flex;gap:8px;flex-wrap:wrap;background:#f7f4fcf0;border:1px solid #ded7e9;border-radius:16px;padding:8px;font:13px sans-serif}.service-toolbar a{color:#63556f;text-decoration:none;padding:8px}.ui-locked .service-toolbar{display:none}@media(max-width:899px){.service-toolbar{bottom:8px;right:8px;font-size:12px}}</style><div class="service-toolbar"><a href="/app">账户与额度</a>${admin?`<a data-booking-link="${prefix}/" href="${prefix}/" target="_blank" rel="noopener">客人预约链接 ↗</a><button style="border:0;background:transparent;color:#63556f" onclick="navigator.clipboard.writeText(location.origin+${JSON.stringify(prefix+'/')}).then(()=>{this.textContent='已复制预约链接'}).catch(()=>{prompt('复制预约链接',location.origin+${JSON.stringify(prefix+'/')})})">复制链接</button>`:''}</div>`;
  const proofScript=admin?`<script>
 async function hostedProof(item){if(!item.payment?.proof?.remote)return item;const r=await fetch(${JSON.stringify(prefix+'/admin/api/payment-proof')}+'?'+new URLSearchParams({ev:currentViewEvent().id}),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id})});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'凭证读取失败');return {...item,payment:{...item.payment,proof:j.proof}};}
 const hostedDetail=showDetail,hostedPayment=editPayment;
 showDetail=async function(item){try{hostedDetail(await hostedProof(item));}catch(e){alert(e.message)}};
 editPayment=async function(item,isRecord=false){try{hostedPayment(await hostedProof(item),isRecord);}catch(e){alert(e.message)}};
 </script>`:'';
-return s.replace('</body>',inject+proofScript+'</body>');
+return s.replace('</body>',proofScript+'</body>');
 }
 export default {
  async fetch(request,env){
@@ -44,7 +43,8 @@ export default {
     return harden(r);
    }
    const match=path.match(/^\/t\/([a-z][a-z0-9_-]{3,23})(\/.*)?$/);if(!match)bad('页面不存在',404);const slug=match[1],localPath=match[2]||'/',admin=localPath.startsWith('/admin')||(localPath.startsWith('/api/attach/')||localPath==='/api/attach'&&url.searchParams.has('key'));
-   const resolution=await proxy('/internal/resolve?'+new URLSearchParams({slug,admin:admin?'1':'0'}));if(!resolution.ok)return harden(resolution);const {user}=await resolution.json();
+   const resolution=await proxy('/internal/resolve?'+new URLSearchParams({slug,admin:admin?'1':'0'}));if(!resolution.ok)return harden(resolution);const {user,unread}=await resolution.json();
+   if(unread&&localPath==='/admin'&&request.method==='GET')return harden(new Response(null,{status:303,headers:{Location:'/app?next=admin'}}));
    if(request.method==='GET'&&(localPath==='/'||localPath==='/index.html'||localPath==='/admin'))return harden(html(page(localPath==='/admin'?ADMIN_HTML:INDEX_HTML,slug,localPath==='/admin')));
    if(!localPath.startsWith('/api/')&&!localPath.startsWith('/admin/api/'))bad('页面不存在',404);
    // Scope is derived from the URL and verified session, never from client-provided tenant IDs or admin keys.
