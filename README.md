@@ -4,31 +4,47 @@
 
 ## 简体中文
 
-**摄影排单助手：面向漫展摄影、Cosplay 约拍的开源自助预约与自动排单系统。** 客人打开链接，填写预约表格并选择空闲时段；后端自动登记订单、占用时段，摄影师在管理后台查看排期、登记收款，并按需开启值守通知。手机和电脑都能使用。
+**摄影排单助手** 是为漫展摄影和 Cosplay 约拍设计的开源预约系统。摄影师发一个链接，客人自己选时间、人数和修图张数，确认报价后预约。系统自动占用所选时段，防止重复预约。摄影师在手机或电脑上查看时间表、登记收款、回顾历届拍摄。
 
-这是一个独立的摄影排单项目，包含自部署网页、公共托管服务和 Android 客户端。自动排单指预约客人选中的可用时段、阻止重复占用，不会自动挪动已有预约。
+[申请使用托管网页](https://public-paidan.nyachu.site/app) · [下载 Android APK](https://public-paidan.nyachu.site/download/app.apk) · [自行部署](./paidan-booking/DEPLOYMENT.md) · [查看操作说明](./paidan-booking/README.md)
 
 ### 从预约到拍摄
 
-1. **摄影师发布排期**：新开一届，设置年份、名称、拍摄日期、时段、价格、须知和联系方式，预览客人页面后确认发布。之后可在「修改本届订单情况」里补充日期或调整设置，原链接和订单都会保留。每个日期可分别设置开始和结束时间，整届共用每单时长。每单基础费、拍摄人数和修图张数可同时计价。摄影师设置单人价、双人总价和第三人起的加价，分别填写普修、精修的单价与默认张数。固定修图张数后，客人仍能调整人数。预约页末尾可展示最多 4 张接单图。
-2. **客人自助填写**：打开预约链接，选择时段，填写 CN、联系方式、角色和备注，可上传参考图；提交后生成订单号和预约记录。
-3. **后台集中管理**：按日期查看拍摄时间表，核对付款、调整记录，活动结束后归档；原预约和收款记录继续保留。
+1. **发布拍摄安排**。点「新开一届」，按天设置开始和结束时间，整届共用每单时长。灰字是填写提示。有历史场次时，可点「复用上次信息」补全空白项，已填内容会保留。核对实时预览后发布。
+2. **分享给客人**。在本届时间表右上角点「客人预约链接」，看到「链接已复制」后粘贴到聊天窗口。客人打开的是本届预约表，已被预约的时段显示为灰色。
+3. **客人提交预约**。选好时段后填写 CN、电话、角色和备注，可上传参考图。电脑和横屏平板上可以边看时段边填表，手机选好后会收起时段列表。提交成功后可复制订单号、保存预约截图。
+4. **有变化时继续编辑**。点「修改本届订单情况」可在原内容上加日期、改价格、须知和联系方式。保存后原链接继续有效，已有预约和手动锁定的时段受保护。归档会关闭该届预约，保留订单和收款记录。
 
-自部署版的客人用 CN 注册并登录，在「我的预约」查看历届记录。CN 和电话按账号预填，支持点击订单查看详情、复制订单号、保存预约截图和确认后取消。旧预约可搜索后关联；仅凭 CN 关联时只展示场次、CN 和角色，核对原手机号或订单号后才获得正常预约权限。已取消订单不接受新增关联。
+### 人数与修图可以一起计费
+
+**总价 = 每单基础费 + 人数对应的拍摄费 + 普修费 + 精修费**。基础费只收一次，不收的项目可填 0。单人用单人价，双人用双人总价，从第三人起按每多一人加收。修图张数按整单计算。
+
+例如基础费 10 元，双人总价 50 元，普修 3 张每张 5 元，精修 1 张 12.50 元，双人合计 **87.50 元**。每多一人加 10 元，三人拍同样的张数就是 **97.50 元**。
+
+摄影师可分别设定普修、精修的默认张数。客人用「−」「＋」调整数量，页面实时更新合计。勾选「固定修图张数」后，客人仍可调整人数。摄影师之后也能在订单详情中按下单时的单价调整人数和张数。
 
 ### 摄影师可以管理什么
 
-| 功能 | 使用方式 |
+| 场景 | 操作与结果 |
 | --- | --- |
-| 多届排期与归档 | 按年份和届次整理，电脑显示多日时间表，手机使用抽屉导航。 |
-| 统计主页 | 汇总有效订单、已收与待收金额、按 CN 去重的客人数；趋势节点可悬停或点按查看数值。 |
-| 订单与收款 | 总览显示条数，已支付／未支付列表显示金额；支持定金、免单、优惠原因和凭证，以及确认后批量修改付款状态。 |
-| 图片资料 | 上传参考图和优惠凭证；可选私有图片存储，通过预约或管理权限查看。 |
-| 客人账号与旧单关联 | 客人查看自己的历届预约；摄影师可将旧记录关联到已注册账号，无需重建订单。 |
+| 展示作品 | 上传最多 4 张 JPG、PNG 或 WebP 图片。「接单条图例」显示在拍摄须知内，提交按钮在其下方。 |
+| 查看经营情况 | 主页用昵称问候，汇总有效订单、已收、待收和按 CN 去重的客人数。按年切换订单量或已收金额，悬停或点按月度节点查看数值。趋势按拍摄日期归集。 |
+| 查找排单 | 按年份和届次打开时间表，筛选日期、搜索 CN 或角色。点击主页的场次也可直达时间表。 |
+| 核对收款 | 总览看单数，点进已支付或未支付列表看金额。可登记定金、免单、优惠原因和凭证，批量修改付款状态一次最多 50 单，确认后生效。 |
+| 核对历史数据 | 定金计入已收，余款计入待收。免单计入有效订单，取消订单排除在统计外。缺少金额的旧单单列提示。 |
 
-已收定金计入收款，尾款计入待收，免单为 0 元，取消订单不计入金额统计。没有记录金额的旧单会单独提示，不会按现价或备注中的数字猜测。
+系统只记录收款。客人点「已确认」表示请摄影师核对，实际到账仍由摄影师确认。
 
-**这里只登记收款记录，不代收款、不扣款。** 客人点击「已确认」会通知摄影师核对，不会自动认定到账。详细操作见 [功能与使用流程](./paidan-booking/README.md)。
+### 托管和自部署怎么选
+
+两种部署共用上面的排期、计价、预约和收款流程。账号和数据管理方式各有区别。
+
+| 使用方式 | 账号与数据 |
+| --- | --- |
+| [公共托管](./public-service/README.md) | 摄影师申请获批后使用独立的排单空间和额度。客人凭订单号查单，取消时还需核对原手机号。摄影师可在浏览器进入「账户与额度 → 导出数据」，按场次下载 CSV 或 JSON，图片原件另行保存。 |
+| [单实例自部署](./paidan-booking/README.md) | 自己管理部署和存储。客人用 CN 注册登录，在「我的预约」查看历届订单。关联旧单时，仅凭 CN 可见有限信息，核对原手机号或订单号后获得完整权限。已取消订单不能新增关联。 |
+
+仓库用 [共享界面测试](./tests/shared-ui.test.cjs) 比对关键界面和交互，用 [托管服务测试](./public-service/tests/account.test.cjs) 验证账号隔离和订单操作。自行部署的站点需要拉取更新并重新部署。
 
 ### 可选的脚本值守通知
 
@@ -60,7 +76,7 @@
 | 想自己掌握部署和数据，没有 AI Agent | 手动安装自部署版 | 按 [手动安装说明](./paidan-booking/DEPLOYMENT.md) 创建自己的存储、部署网页、配置密钥和首届活动。 |
 | 有 AI Agent，希望它协助安装 | 同一套自部署版 | 参考 [AI Agent 操作说明](./paidan-booking/AGENT_SETUP.md)，确认部署账号和通知去向，由自己填写登录及秘密信息。 |
 
-公共版使用独立后台，功能与额度规则见 [公共服务说明](./public-service/README.md)。**APK 需要联网，连接公共服务；不是离线排单应用，也不提供原生系统推送。** 客人使用摄影师分享的网页链接即可，无需安装 APK。自部署使用自己的资源，不需要向公共服务申请配额。
+托管账号和额度规则见 [公共服务说明](./public-service/README.md)。**APK 需要联网，连接公共服务；不是离线排单应用，也不提供原生系统推送。** 客人使用摄影师分享的网页链接即可，无需安装 APK。自部署使用自己的资源，不需要向公共服务申请配额。
 
 可以直接下载仓库 ZIP，无需 GitHub 账号；使用 Git 则执行：
 
@@ -84,31 +100,45 @@ cd photography-booking-assistant/paidan-booking
 
 ## English
 
-**Photography Booking Assistant is an open-source, self-hosted photography booking and scheduling system for cosplay shoots and conventions.** Clients complete a booking form and choose an available time slot. The backend records the appointment and reserves the slot, while the photographer manages schedules, payment records, and optional background notifications.
+**Photography Booking Assistant** is an open-source scheduler for cosplay and convention photography. Share one link so clients can pick a time, choose group size and retouching options, and see the total before booking. The system reserves the selected slot to prevent double bookings. Photographers manage the schedule and payment records on desktop or mobile.
 
-This repository contains one photography booking product: a self-hosted web application, a hosted service edition, and an Android client. Automatic scheduling reserves the client's selected available slot and prevents double booking; it does not rearrange existing appointments. The web interface works on desktop and mobile.
+[Apply for hosted access](https://public-paidan.nyachu.site/app) · [Android APK](https://public-paidan.nyachu.site/download/app.apk) · [Self-hosting guide](./paidan-booking/DEPLOYMENT.md) · [User guide](./paidan-booking/README.md#english)
 
 ### From booking to shoot
 
-1. **Publish an event.** Set its year, name, shoot dates, time slots, prices, instructions, and contact details. Preview the client page before publishing.
-2. **Let clients book.** Share the link. Clients choose a slot and enter their cosplay name or nickname (CN), contact details, character, and notes, with an optional reference image. Submission creates a booking ID and reserves the slot.
-3. **Manage the schedule.** Review daily appointments, record payments, update records, and archive finished events without losing their history.
+1. **Create an event.** Set separate start and end times for each day and one slot length for the event. Gray text gives examples. Reuse the last event to fill blank fields without overwriting your entries. Review the live preview and publish.
+2. **Share the client link.** Click **客人预约链接** above the schedule. When the copy confirmation appears, paste the link into a chat. It opens the event's booking form with reserved slots grayed out.
+3. **Book a slot.** Clients enter their cosplay name (CN), phone, character and notes, with an optional reference image. The slot list stays open while typing on desktop and landscape tablets, and collapses after selection on phones. Clients can copy the order ID and save a booking receipt as an image.
+4. **Edit or archive.** Reopen an event to add dates or change rates, instructions and contact details. Existing links remain valid and booked or locked slots are protected. Archiving closes bookings while keeping orders and payment records.
 
-In the self-hosted edition, clients register with their CN and sign in to see bookings across events. Saved CN and phone details prefill later forms. Clients can open booking details, copy their booking ID, download a receipt image, and confirm cancellation. Older bookings can be linked to an account: CN-only links expose just the event, CN, and character; matching the original phone number or booking ID grants normal booking access. Cancelled records cannot be newly linked.
+### Group and retouching prices
+
+The total combines a once-per-booking fee, a group price and two retouching tiers. Set a solo price, a two-person total and a fee for each additional person. Photo quantities apply to the whole order. Clients can adjust quantities with the plus and minus controls and see the updated total. Locking default photo counts still allows changes to group size. Photographers can adjust quantities later at the original rates.
+
+For example, a ¥10 base fee, a ¥50 two-person shoot, three basic edits at ¥5 each and one detailed edit at ¥12.50 total **¥87.50**. With a ¥10 extra-person fee, the same edits for three people total **¥97.50**.
 
 ### Photographer dashboard
 
-| Feature | What you can do |
+| Task | What you can do |
 | --- | --- |
-| Event schedules and archives | Organize events by year, view a multi-day desktop schedule, and use drawer navigation on mobile. |
-| Overview and trends | See valid bookings, recorded receipts, outstanding amounts, and distinct client CNs. Hover or tap chart points for values. |
-| Orders and payment records | View counts in the overview and amounts inside paid/unpaid lists; record deposits, complimentary bookings, discounts and evidence, with confirmed bulk status updates. |
-| Reference images and evidence | Upload images and optionally use private image storage with booking or admin access checks. |
-| Client accounts and older bookings | Let clients view their booking history and let photographers assign older records to registered accounts. |
+| Show examples | Add up to four JPG, PNG or WebP images. The gallery appears inside the shoot instructions above the submit button. |
+| Track bookings | See a personalized greeting, valid bookings, received and outstanding amounts, and unique CNs. Choose a year and hover or tap a point to see monthly volume or receipts by shoot date. |
+| Find a shoot | Open a schedule from the event list or dashboard. Filter by date and search by CN or character. |
+| Record payments | The overview shows counts. Paid and unpaid lists show amounts. Track deposits, complimentary shoots, discounts and supporting images. Review and update up to 50 payment statuses together. |
+| Reconcile totals | Deposits count toward receipts and remaining balances toward outstanding amounts. Free bookings count, cancellations are excluded, and missing historical amounts are flagged. |
 
-Deposits count toward receipts, remaining balances toward outstanding amounts, and free bookings contribute zero. Cancelled orders are excluded from monetary summaries. Missing historical amounts are flagged rather than inferred from current prices or numbers in notes.
+The system records payments. A client's confirmation asks the photographer to verify receipt. It does not process payments.
 
-**Payment tracking records your own checks; it does not collect or charge money.** A client's “Confirmed” action notifies the photographer to verify payment. See the [full feature guide](./paidan-booking/README.md#english).
+### Choosing a deployment
+
+Both options share the scheduling, pricing, booking and payment workflows above.
+
+| Option | Account and data handling |
+| --- | --- |
+| [Hosted service](./public-service/README.md#english) | Photographers apply for an isolated workspace with quotas. Clients look up an order by ID and confirm the original phone number to cancel. In a browser, photographers can export events as CSV or JSON under **账户与额度 → 导出数据**. Save original images separately. |
+| [Self-hosted instance](./paidan-booking/README.md#english) | Run your own instance and storage. Clients sign in with a CN and see past bookings under **我的预约**. A CN match alone gives limited details. Full access to a linked record requires the original phone number or order ID. Canceled orders cannot be linked. |
+
+[Shared UI tests](./tests/shared-ui.test.cjs) compare key screens and interactions. [Hosted tests](./public-service/tests/account.test.cjs) check account isolation and order operations. Pull and redeploy updates to upgrade your own installation.
 
 ### Optional background notifications
 
@@ -140,7 +170,7 @@ A fresh deployment includes no author's events, archives, client orders, payment
 | Control your own deployment and data | Self-hosted web application | Follow the [manual installation guide](./paidan-booking/DEPLOYMENT.md) (Chinese) to create storage, deploy, configure secrets, and publish your first event. |
 | Have an AI agent assist with installation | The same self-hosted application | Follow the [agent setup guide](./paidan-booking/AGENT_SETUP.md) (Chinese), confirm your account and notification destination, and enter credentials yourself. |
 
-The hosted edition has its own backend and release scope; see [hosted service rules](./public-service/README.md#english). **The APK requires internet access and connects to the hosted service. It has no offline booking mode or native push notifications.** Clients can use a photographer's booking link without installing the app. Self-hosting uses your own resources and does not require hosted-service quotas.
+For hosted accounts and quotas, see [hosted service rules](./public-service/README.md#english). **The APK requires internet access and connects to the hosted service. It has no offline booking mode or native push notifications.** Clients can use a photographer's booking link without installing the app. Self-hosting uses your own resources and does not require hosted-service quotas.
 
 Download the repository ZIP without a GitHub account, or clone it:
 

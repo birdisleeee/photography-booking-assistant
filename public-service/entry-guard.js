@@ -10,7 +10,7 @@ const serviceMethods=new Map([
 const guestMethods=new Map([['/api/event','GET'],['/api/events','GET'],['/api/booked','GET'],
  ['/api/order','POST'],['/api/paid','POST'],['/api/my-orders','POST'],['/api/cancel','POST'],['/api/attach','POST']]);
 const adminPosts=new Set(['events','orders','event-publish','event-update','event-archive','release','book','paid-toggle',
- 'export','attach-meta','config','slot','payment-proof','order-update','payment-record','watch-test']);
+ 'export','overview','payment-batch','attach-meta','config','slot','payment-proof','order-update','payment-record','watch-test']);
 const unavailable=new Set(['event-new','event-import','records-merge','mark-paid']);
 export function classifyEntry(request){
  const url=new URL(request.url),path=url.pathname;
@@ -31,7 +31,9 @@ export function classifyEntry(request){
   else if(local.startsWith('/admin/api/')){
    const action=local.slice('/admin/api/'.length);if(unavailable.has(action))bad('公共服务不开放该接口',403);
    if(action==='export')group='download';
+   if(action==='payment-batch')group='write';
    if(!adminPosts.has(action))bad('页面不存在',404);method='POST';maxBody=action==='payment-record'?8*1024*1024:64000;
+   if(action==='payment-batch')maxBody=96*1024; // Up to 50 notes of 300 characters each.
    // Four 1 MiB JPEGs, base64 overhead and the original and replacement timetables.
    if(action==='event-update'||action==='event-publish')maxBody=6*1024*1024;
   }else bad('页面不存在',404);

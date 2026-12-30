@@ -14,13 +14,15 @@
 
 ### 怎么用
 
-1. 摄影师在后台“新开一届”，设置名称、日期、时段、单价、拍摄须知和联系方式。
+1. 摄影师在后台“新开一届”，设置名称、日期、时段、收费、拍摄须知和联系方式。
 2. 预览客人页面，确认后发布。打开本届时间表，点右上角的「客人预约链接」即可复制。
 3. 把复制的链接发给客人。归档后，旧链接会提示本届预约已关闭。每个时段只接受一单，网络重试不会重复生成订单。
 4. 在时间表查看拍摄安排，点击卡片编辑信息，或从付款胶囊登记收款。
 5. 拍摄结束后可以手动归档。原订单、备注和收款记录继续保留；新开一届也会自动归档上一届。
 
 需要加日期或改说明时，打开对应场次，点右上角的「修改本届订单情况」。表单会带出已保存的设置。预览并确认保存后，原预约链接继续有效，已归档的场次仍保持归档。已有预约或手动锁定的时段不能删除。
+
+新建时，灰字只作示例。已有场次时，可在「新开一届」标题旁点「复用上次信息」，补齐时段、时长、收费、须知和联系方式中的空白项。已输入的内容会保留，名称、日期和接单图需自行设置。发布后在本届右上角修改收费，侧栏「设置」用于配置消息通知。
 
 ### 每日排期与收费
 
@@ -31,7 +33,7 @@
 - 客人可以用圆形减号和加号调整人数及张数。勾选「固定修图张数」后，客人仍能调整人数，普修和精修按本届默认张数计算。
 - 在订单详情里调整拍摄人数或修图张数时，系统使用下单时的单价重算原价。未付清的普通订单同步更新应收金额，已收定金保留。新金额低于定金时需先核对收款。已付清、免单和优惠单保留原收款记录。
 
-在设置末尾的「接单条」中，可上传最多 4 张 JPG、PNG 或 WebP 宣传图。浏览器会压缩图片，确认发布或保存后，客人就能在预约页底部点开大图。未提交的图片不会保存到本机草稿中。
+在场次设置中可上传最多 4 张 JPG、PNG 或 WebP 宣传图。浏览器会压缩图片。发布或保存后，客人在拍摄须知内的「接单条图例」可点开大图，下方是提交按钮。未提交的图片不会保存到本机草稿中。
 
 ### 客人页面
 
@@ -54,14 +56,14 @@
 - 按天查看时间表，日期用不同颜色区分；手机侧栏采用汉堡抽屉。
 - 统一显示“有效预约 / 已支付 / 未支付”。点击进入对应列表，按关键词搜索，已支付包含免单。
 - 正常单价、免单、优惠价三选一；优惠需填写原因，可上传图片凭证。支持已付定金、未付款和已付款标注。
-- 单价集中设置；调整单价不会改写已经登记的收款金额。
+- 在「修改本届订单情况」中调整收费，已登记的收款金额会保留。
 - 「设置」中可开启消息值守：新预约、取消预约、客人付款通知自动提醒。支持通用 Webhook、企业微信、飞书、Telegram 和邮件（通过 Resend 发信），由使用者配置自己的渠道，关闭网页也能继续运行。默认关闭，详见 [值守设置](./WATCHER.md)。
 - 记录编辑、收款、归档、新开一届都在确认后保存。
 - 归档停止接收新预约，仍可修改备注、单价和收款。历史表格记录使用相同的统计与列表。
 
 这只是预约和收款**记录**工具，不连接支付渠道、不扣款，也不会根据客人点击“已确认”自动认定到账。
 
-登录或刷新后台默认进入统计主页，汇总历届有效订单、已收/待收金额和按 CN 去重的客人数，提供按拍摄日期归集的月度趋势、付款状态分布和各届汇总；点击届次再进入时间表。趋势节点支持悬停、键盘聚焦和手机点按查看数值。批量付款弹窗在内部滚动，底部操作栏固定且有不透明背景。
+有场次时，登录或刷新后台默认进入主页。主页显示「你好！」和昵称，汇总历届有效订单、已收/待收金额和按 CN 去重的客人数，提供按拍摄日期归集的月度趋势、付款状态分布和各届汇总；点击届次再进入时间表。趋势节点支持悬停、键盘聚焦和手机点按查看数值。批量付款弹窗在内部滚动，底部操作栏固定且有不透明背景。
 
 全部订单右上角点击「关联」才进入勾选模式，按钮变为「取消／确认」。已支付、未支付列表保留关键词搜索；点击搜索框右侧「批量修改付款状态」才显示勾选框，并切换为「取消／确认」。取消或保存后收起勾选框；支持已付款、未付款、定金和免单；保存前逐单展示金额并二次确认。已有金额、优惠原因与凭证默认保留；缺金额的旧记录需先补充核对，已取消订单不可处理。每批最多50条，有记录冲突时整批不保存，网络重试不会重复登记。
 
@@ -85,7 +87,7 @@
 
 ### 安装说明书
 
-想直接使用而不自行部署，可以 [申请公共服务账号](https://public-paidan.nyachu.site/app)，或 [下载安卓 APK](https://public-paidan.nyachu.site/download/app.apk)。必须等待运营者审核注册并分配额度，之后增加额度也需申请。公共版使用独立后台，详情见 [公共托管说明](../public-service/README.md)。Android 客户端需要联网，尚未提供离线订单缓存或原生系统推送；本目录的自部署版仍从空白实例开始，使用自己的资源。
+想直接使用而不自行部署，可以 [申请公共服务账号](https://public-paidan.nyachu.site/app)，或 [下载安卓 APK](https://public-paidan.nyachu.site/download/app.apk)。必须等待运营者审核注册并分配额度，之后增加额度也需申请。托管账号与额度规则见 [公共托管说明](../public-service/README.md)。Android 客户端需要联网，尚未提供离线订单缓存或原生系统推送；本目录的自部署版仍从空白实例开始，使用自己的资源。
 
 | 使用方式 | 说明 |
 | --- | --- |
@@ -152,6 +154,8 @@ Deploy it as a website for desktop and mobile browsers. A fresh instance has no 
 4. View the schedule, open a booking card to edit details, or use its payment badge to record payment.
 5. Archive the event when finished. Existing bookings, notes, and payment records remain available. Publishing a new event also archives the previous one.
 
+Use **复用上次信息** when creating an event to fill blank fields from the last setup. Enter the new name and dates and upload new images separately. Each day has its own hours. Slot length is shared. Set fees for the booking, group size and two types of edits together. You can lock the default photo counts while keeping group size adjustable. Up to four images appear in the shoot instructions above the submit button.
+
 ### Client page
 
 - Choose a date and an available slot, and enter a nickname, phone number, character, and notes.
@@ -173,7 +177,7 @@ The client layout fills the window, with an avatar/account area at the bottom of
 - View a daily schedule with different colors for each date; use a navigation drawer on mobile.
 - Open active, paid, or unpaid booking lists and search by keyword. Paid lists include complimentary bookings.
 - Choose standard pricing, complimentary service, or a custom discount. Discounts require a reason and may include image evidence. Track deposits, unpaid bookings, and paid bookings.
-- Set standard prices centrally without rewriting previously recorded payment amounts.
+- Edit rates from the event schedule. Existing payment records are retained.
 - Enable optional notifications for new bookings, cancellations, and client-reported payments.
 - Confirm changes before saving edits, payment records, archives, or new events.
 - Stop new bookings by archiving an event while retaining the ability to update notes, prices, and payment records. Historical imported records use the same statistics and lists.

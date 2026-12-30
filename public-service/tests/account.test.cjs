@@ -176,3 +176,74 @@ test('hosted fixed retouch counts allow changing the group size and survive expo
  assert.equal(firstOrder.payment.amount,87.5);
  assert.deepEqual(firstOrder.photos,{...rates,people:2,basicCount:3,fineCount:1,shootFee:60,total:87.5});
 });
+
+test('hosted overview and batch payments stay scoped, revision checked and atomic',async()=>{
+ const {first,second,call,owner,storage}=await accounts();
+ const api=(action,data={},cookie=first.cookie)=>call('/t/alice/admin/api/'+action,{cookie,data});
+ const event={name:'Studio',year:2027,dates:['5月1日'],shootDates:{'5月1日':'2027-05-01'},
+  slots:['12:30-13:00','13:00-13:30'],publicConfig:{photographer:'Demo'},price:65,
+  requestId:crypto.randomUUID(),expectedActiveId:null};
+ const ev=(await (await api('event-publish',event)).json()).event;
+ const batch='payment-batch?ev='+ev.id;
+ for(const path of [batch,'overview']){
+  for(const c of ['',owner,second.cookie])assert.equal((await api(path,{},c)).status,401);
+ }
+ const ids=[];
+ for(const timeSlot of ev.slots){
+  const booking={eventId:ev.id,date:ev.dates[0],timeSlot,cn:'Visitor',phone:'13900000000',character:'Example',requestId:crypto.randomUUID()};
+  ids.push((await (await call('/t/alice/api/order',{data:booking})).json()).id);
+ }
+ const proof={name:'sample.png',type:'image/png',data:'iVBORw0KGgo='};
+ const discount={mode:'discount',status:'unpaid',amount:50,reason:'Test discount',proof};
+ assert.equal((await api('payment-record',{id:ids[0],payment:discount})).status,200);
+ const orders=async()=>(await (await api('orders')).json()).orders;
+ const initial=await orders();
+ const updates=initial.map(o=>({targetType:'order',id:o.id,
+  expectedFingerprint:require('node:crypto').createHash('sha256').update(JSON.stringify(o)).digest('hex'),
+  payment:o.payment?{mode:o.payment.mode,amount:o.payment.amount,reason:o.payment.reason}:{mode:'normal',amount:65}}));
+ const payload={confirmed:true,status:'paid',updates,requestId:crypto.randomUUID()};
+ assert.equal((await api(batch,{...payload,confirmed:false})).status,400);
+ assert.equal((await api(batch,{...payload,updates:Array(51).fill(updates[0])})).status,400);
+ assert.equal((await api(batch,{...payload,updates:[updates[0],{...updates[1],expectedFingerprint:'0'.repeat(64)}]})).status,409);
+ assert.deepEqual(await orders(),initial);
+ const revision=(await storage.get('service:usage')).dataRevision;
+ assert.equal((await api(batch,payload)).status,200);
+ const after=await orders();
+ assert.ok(after.every(o=>o.paid));
+ assert.equal(after.find(o=>o.id===ids[0]).payment.reason,discount.reason);
+ assert.deepEqual((await (await api('payment-proof',{id:ids[0]})).json()).proof,proof);
+ assert.equal((await api(batch,payload)).status,200);
+ assert.deepEqual(await orders(),after);
+ assert.equal((await storage.get('service:usage')).dataRevision,revision+1);
+ assert.equal((await api(batch,{...payload,status:'free'})).status,409);
+ assert.equal((await api('overview',{cursor:{event:0,offset:0,revision}})).status,409);
+ const summary=await (await api('overview')).json();
+ assert.equal(summary.events.length,1);
+ assert.equal(summary.events[0].orders.reduce((sum,o)=>sum+o.payment.amount,0),115);
+ assert.doesNotMatch(JSON.stringify(summary.events[0].orders),/proof|phone|character|13900000000|Test discount/);
+ assert.equal((await (await api('export',{overview:true})).json()).events[0].orders[0].phone,'13900000000');
+});
+
+test('overview pagination preserves the boundary event and omits a partial page on revision change',async()=>{
+ const {storage,first,call}=await accounts();
+ const api=(action,data)=>call('/t/alice/admin/api/'+action,{cookie:first.cookie,data});
+ // Use the production store and an empty event on each page, without client data.
+ const event={year:2027,dates:['5月1日'],shootDates:{'5月1日':'2027-05-01'},
+  slots:['12:30-13:00'],price:60,publicConfig:{}};
+ const grant=await storage.get('service:grant');
+ await storage.put('service:grant',{...grant,quota:{...grant.quota,events:21}});
+ let expectedActiveId=null;
+ for(let i=0;i<21;i++){
+  const r=await api('event-publish',{...event,name:'Event '+i,expectedActiveId,requestId:crypto.randomUUID()});
+  assert.equal(r.status,200);
+  expectedActiveId=(await r.json()).event.id;
+ }
+ const page=await (await api('overview',{})).json();
+ assert.equal(page.events.length,20);
+ const tail=await (await api('overview',{cursor:page.next})).json();
+ assert.equal(tail.next,null);
+ assert.equal(tail.events[0].event.name,'Event 0');
+ assert.equal(new Set([...page.events,...tail.events].map(d=>d.event.id)).size,21);
+ assert.equal((await api('config',{price:70})).status,200);
+ assert.equal((await api('overview',{cursor:page.next})).status,409);
+});

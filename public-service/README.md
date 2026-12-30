@@ -21,6 +21,8 @@
 
 需要加日期或改说明时，打开对应场次，点右上角的「修改本届订单情况」。表单会带出已保存的设置。预览并确认保存后，原预约链接继续有效，已归档的场次仍保持归档。已有预约或手动锁定的时段不能删除。
 
+新建时，灰字只作示例。已有场次时，可在「新开一届」标题旁点「复用上次信息」，补齐时段、时长、收费、须知和联系方式中的空白项。已输入的内容会保留，名称、日期和接单图需自行设置。发布后在本届右上角修改收费，侧栏「设置」用于配置消息通知。
+
 ### 每日排期与收费
 
 在「新开一届」或「修改本届订单情况」中，每个日期都可以单独设置开始和结束时间。添加一天会沿用上一天的时间，改动只对当天生效。每单时长整届共用。已有预约的时段不能直接删掉。
@@ -30,7 +32,15 @@
 - 客人可以用圆形减号和加号调整人数及张数。勾选「固定修图张数」后，客人仍能调整人数，普修和精修按本届默认张数计算。
 - 在订单详情里调整拍摄人数或修图张数时，系统使用下单时的单价重算原价。未付清的普通订单同步更新应收金额，已收定金保留。新金额低于定金时需先核对收款。已付清、免单和优惠单保留原收款记录。
 
-在设置末尾的「接单条」中，可上传最多 4 张 JPG、PNG 或 WebP 宣传图。浏览器会压缩图片，确认发布或保存后，客人就能在预约页底部点开大图。未提交的图片不会保存到本机草稿中。
+在场次设置中可上传最多 4 张 JPG、PNG 或 WebP 宣传图。浏览器会压缩图片。发布或保存后，客人在拍摄须知内的「接单条图例」可点开大图，下方是提交按钮。未提交的图片不会保存到本机草稿中。
+
+### 查单、统计与收款
+
+- 客人提交后可复制订单号、保存预约截图。查单时输入订单号，取消时还要核对原手机号。
+- 第一次进入可先设置首届活动。已有场次时，主页显示昵称问候，汇总有效订单、已收和待收金额、按 CN 去重的客人数。趋势按拍摄日期归集，悬停或点按各月节点可查看数值。点击场次进入时间表。
+- 点「已支付」或「未支付」查看金额和订单。勾选最多 50 单，点「批量修改付款状态」，核对后确认。遇到订单已变更时，整批暂不保存，刷新后可重新核对。定金计入已收，尾款计入待收，取消订单不计入统计。
+
+### 导出与留言
 
 如需留存排单，用浏览器打开后台，进入侧栏的「账户与额度」，点击「导出数据」。选好场次，下载 CSV 用 Excel 或 WPS 查看，或下载 JSON 保留场次和时段信息。图片原件需要另行保存。收到创作者留言时，点「知道了」会向运营者确认已读。
 
@@ -78,6 +88,10 @@
 The hosted service lets photographers install the Android APK or open the website, apply for an account, and use their own booking dashboard **after operator approval and explicit quota allocation**. Clients submit bookings through that photographer's link without installing the app or creating a photographer account.
 
 [Hosted application](https://public-paidan.nyachu.site/app) · [Android APK](https://public-paidan.nyachu.site/download/app.apk)
+
+Use **复用上次信息** when creating an event to fill blank fields from the last setup. Enter the new name and dates and upload new images separately. Each day has its own hours. Slot length is shared. Set fees for the booking, group size and two types of edits together. You can lock the default photo counts while keeping group size adjustable. Up to four images appear in the shoot instructions above the submit button.
+
+The home dashboard shows monthly trends by shoot date, payment totals and unique CNs. Select an event and open its paid or unpaid list to review and update up to 50 payment statuses together. Clients can copy their order ID or save a receipt image after booking. Cancellation requires the original phone number.
 
 Use **客人预约链接** on an event schedule to copy its booking link. Archived links show a closed notice. In a browser, go to **账户与额度 → 导出数据** to export selected events as CSV or JSON. Save original images separately. Selecting **知道了** on a creator message confirms receipt to the operator.
 

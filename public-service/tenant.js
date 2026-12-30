@@ -24,6 +24,7 @@ export class TenantStore extends TransactionalStore {
   if(path==='/service/usage')return json({ok:true,quota:grant?.quota||{},usage:await s.get('service:usage')||{events:0,orders:0,bytes:0,notifications:0},daily:await s.get('service:daily')||{count:0},physicalBytes:s.sql?.databaseSize??null});
   if(grant?.status!=='active')bad('账户尚未获准使用或已停用',403);
   const day=new Date().toISOString().slice(0,10),daily=await s.get('service:daily'),count=daily?.day===day?daily.count:0;if(count>=grant.quota.requestsPerDay)bad('本账户今日请求额度已用完，请向运营者申请额度',429);await s.put('service:daily',{day,count:count+1});
+  if(path==='/admin/api/overview')return exportSchedule(this.ctx,this.env,await readJSON(request),{overview:true});
   if(path==='/admin/api/export')return exportSchedule(this.ctx,this.env,await readJSON(request));
   // Old import/admin endpoints were not designed for hostile public input; use the validated publish flow.
   if(['/admin/api/event-new','/admin/api/event-import','/admin/api/records-merge','/admin/api/mark-paid'].includes(path))bad('公共服务不开放该接口',403);

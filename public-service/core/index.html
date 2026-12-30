@@ -870,6 +870,15 @@
     .cancel-dialog label{display:block;margin-bottom:8px}.cancel-dialog input{width:100%;box-sizing:border-box;padding:13px;border:1px solid #d9d1e5;border-radius:12px;font:inherit;background:white}
     .cancel-dialog :focus-visible{outline:2px solid #8c7bb4;outline-offset:2px}.cancel-error{color:#a74343;line-height:1.6;margin:14px 0;min-height:24px}
     .cancel-actions{display:flex;gap:12px}.cancel-actions button{flex:1;padding:12px;border:1px solid #e1dae9;border-radius:12px;background:white;font:inherit;cursor:pointer}.cancel-actions .cancel-submit{background:#292630;color:white}.cancel-actions button:disabled{opacity:.55;cursor:wait}
+
+#successOrderId{font:700 clamp(18px,5.5vw,26px)/1.5 ui-monospace,monospace;letter-spacing:1px;color:#746583;margin-top:4px;overflow-wrap:anywhere;user-select:all}
+.receipt-buttons,.receipt-actions{display:flex;gap:12px;margin:18px 0}
+.receipt-buttons button,.receipt-actions button,.receipt-actions a{flex:1;min-height:44px;padding:12px;border:1px solid #ddd5e8;border-radius:12px;background:#fff;color:#302b38;font:inherit;text-align:center;text-decoration:none;cursor:pointer}
+.receipt-buttons #saveOrderImage,.receipt-actions a{background:#292630;color:white;border-color:#292630}.receipt-buttons button:disabled{opacity:.5;cursor:wait}
+.receipt-dialog{margin:auto;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;padding:20px;border:1px solid #e4ddec;border-radius:24px;background:#f7f4fb;color:#302b38}
+.receipt-dialog::backdrop{background:#29243366;backdrop-filter:blur(4px)}.receipt-dialog h3{margin:0 0 10px;font-size:22px}.receipt-dialog p{font-size:14px;line-height:1.6;margin:0 0 16px;color:#746583}.receipt-dialog img{display:block;width:100%;height:auto;border-radius:12px}
+.receipt-actions{position:sticky;bottom:-20px;margin:0;padding:14px 0;background:#f7f4fb}.receipt-dialog :focus-visible,.receipt-buttons :focus-visible{outline:2px solid #8c7bb4;outline-offset:2px}
+@media(max-width:480px){.my-order-item{align-items:flex-start;flex-wrap:wrap}.my-order-info{min-width:0;overflow-wrap:anywhere;flex:1 1 180px}.my-order-cancel{min-height:44px}.receipt-buttons{gap:8px}.receipt-buttons button{font-size:14px;padding:10px}}
 #orderForm #photoChoice { grid-column:1/-1; color:#302b38; font-size:14px; background:#fcfaff; border:1px solid #e7e0ef; }
 #orderForm #photoChoice[hidden],#photoChoice [hidden],#orderForm #posterGallery[hidden] { display:none!important; }
 #peopleTariff { display:flex; flex-wrap:wrap; gap:6px; margin:5px 0 9px; }
@@ -1070,7 +1079,7 @@ body.ui-locked { overflow:hidden; }
 }
 @media(prefers-reduced-motion:reduce) { .event-bar,.public-sidebar { transition:none; } }
 
-.event-preview .mobile-header,.event-preview .public-sidebar,.event-preview .my-orders-link {display:none!important}.event-preview .container{display:block;padding:0;min-height:0}.event-preview body{padding:0}.event-preview .public-main{border-radius:0}.event-preview .success-card{margin-top:20px}.event-preview [hidden]{display:none!important}
+.event-preview .receipt-buttons,.event-preview .mobile-header,.event-preview .public-sidebar,.event-preview .my-orders-link {display:none!important}.event-preview .container{display:block;padding:0;min-height:0}.event-preview body{padding:0}.event-preview .public-main{border-radius:0}.event-preview .success-card{margin-top:20px}.event-preview [hidden]{display:none!important}
 </style>
 <style>
 html[data-booking-link] body > :not(#bookingLinkState) { display:none!important; }
@@ -1263,10 +1272,11 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       <p class="success-sub" id="successSummary"></p>
       <div style="background:#f0f7ff;border:1px dashed #4a90e2;border-radius:12px;padding:12px;margin:10px 0;text-align:center">
         <div style="font-size:12px;color:#8a94a6">你的订单号（回查预约用）</div>
-        <div id="successOrderId" style="font-size:26px;font-weight:700;letter-spacing:2px;color:#4a90e2;margin-top:4px">-</div>
-        <div style="font-size:12px;color:#8a94a6;margin-top:6px">以后想看自己的预约时间，回本页点「查看我的预约」，输入订单号即可</div>
+        <div id="successOrderId">-</div>
+        <div style="font-size:12px;color:#8a94a6;margin-top:6px">本届开放期间，可以在「查看我的预约」输入订单号查询。请勿公开订单号。</div>
       </div>
 
+      <div class="receipt-buttons"><button type="button" id="copyOrderId" disabled>复制订单号</button><button type="button" id="saveOrderImage" disabled>保存截图</button></div>
       <div class="contact-box">
         <div class="contact-row"><span>摄影 CN</span><strong></strong></div>
         <div class="contact-row"><span>联系电话</span><strong></strong></div>
@@ -1274,18 +1284,13 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
         <div class="contact-row"><span>支付宝</span><strong id="alipayId"></strong></div>
       </div>
 
-      <p class="pay-steps">
-        <strong>付款说明</strong><br>
-        1. 加微信 <b id="wechatId2"></b>，或直接转支付宝 <b></b><br>
-        2. 转账时备注「CN + 日期 + 时段」<br>
-        3. 付完点下面的「我已支付」即可，我会尽快锁定你的时段
-      </p>
+      <p class="pay-steps"><strong>付款说明</strong></p>
 
       <div class="success-actions" id="successActions">
         <button class="back-btn ghost" id="copyWechat">复制微信号</button>
         <button class="back-btn ghost" id="copyAlipay">复制支付宝</button>
       </div>
-      <button class="pay-btn" id="paidBtn">我已支付</button>
+      <button class="pay-btn" id="paidBtn">已确认</button>
       <p class="paid-done" id="paidDone">✓ 已记录：你已支付<br>我会尽快核对并锁定时段</p>
       <button class="link-btn" id="backBtn">再填一单</button>
     </div>
@@ -1315,7 +1320,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       <p>请确认已通过微信或支付宝完成转账，并备注了「CN + 日期 + 时段」。确认后我会尽快锁定你的时段。</p>
       <div class="modal-actions">
         <button id="payNo">否</button>
-        <button id="payYes" class="primary">是，已支付</button>
+        <button id="payYes" class="primary">已确认</button>
       </div>
     </div>
   </div>
@@ -1872,6 +1877,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
         }
         successSummary.textContent = '你的预约：' + data.date + ' ' + data.timeSlot + ' · CN ' + data.cn;
         document.getElementById('successOrderId').textContent = result.id || '—';
+        captureBookingReceipt(data, result.id);
         resetPaidPanel();
         form.style.display = 'none';
         successCard.classList.add('show');
@@ -1984,7 +1990,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       document.body.appendChild(ta);
       ta.select();
       try {
-        document.execCommand('copy');
+        if (!document.execCommand('copy')) throw new Error('copy unavailable');
         showToast('已复制：' + text);
       } catch (e) {
         showToast('请手动复制：' + text);
@@ -2012,6 +2018,90 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       hidePayModal();
     }
 
+    // The receipt is captured at submission time and drawn locally as plain text.
+    // No customer data or screenshots are sent to a third-party image service.
+    let bookingReceipt = null;
+    function captureBookingReceipt(data, id) {
+      bookingReceipt = id ? {
+        id, title: document.getElementById('pageTitle').textContent,
+        date: data.date, timeSlot: data.timeSlot, cn: data.cn, character: data.character,
+        contacts: Array.from(successCard.querySelectorAll('.contact-row')).map(row => [row.querySelector('span').textContent, row.querySelector('strong').textContent]),
+        payment: (data.photos?photoSummary(data.photos)+'\n':'')+successCard.querySelector('.pay-steps').innerText,
+        queryUrl: location.origin + location.pathname
+      } : null;
+      document.getElementById('copyOrderId').disabled = !bookingReceipt;
+      document.getElementById('saveOrderImage').disabled = !bookingReceipt;
+    }
+
+    function drawBookingReceipt(receipt) {
+      const canvas = document.createElement('canvas'), width = 720, pad = 42, contentWidth = width - pad * 2;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('image unavailable');
+      const rows = [];
+      const add = (text, size = 25, color = '#302b38', bold = false, gap = 18) => {
+        ctx.font = (bold ? '600 ' : '') + size + 'px "Microsoft YaHei", "PingFang SC", sans-serif';
+        const lines = [];
+        for (const paragraph of String(text || '').split('\n')) {
+          let line = '';
+          for (const char of paragraph) {
+            if (line && ctx.measureText(line + char).width > contentWidth) { lines.push(line); line = ''; }
+            line += char;
+          }
+          lines.push(line);
+        }
+        rows.push({ lines, size, color, bold, gap });
+      };
+      add('拍摄排单 · 预约凭条', 36, '#27232e', true, 24);
+      add(receipt.title, 28, '#746583', true);
+      add('预约已提交 · 付款以摄影师核对为准', 22, '#746583', false, 28);
+      add('订单号', 23, '#746583', false, 4);
+      add(receipt.id, 38, '#27232e', true, 26);
+      add('日期 / 时段  ' + receipt.date + ' ' + receipt.timeSlot);
+      add('CN  ' + receipt.cn);
+      add('角色  ' + receipt.character, 25, '#302b38', false, 30);
+      for (const [label, value] of receipt.contacts) if (value) add(label + '  ' + value, 23);
+      if (receipt.payment) add(receipt.payment, 22, '#746583', false, 28);
+      add('本届开放期间，在「查看我的预约」输入订单号查询。', 22, '#746583');
+      add('取消时需核对预约手机号。请勿公开订单号。', 21, '#746583');
+      add(receipt.queryUrl, 20, '#746583', false, 0);
+      const height = pad * 2 + rows.reduce((n, row) => n + row.lines.length * Math.ceil(row.size * 1.6) + row.gap, 0);
+      canvas.width = width * 2; canvas.height = height * 2; ctx.scale(2, 2);
+      ctx.fillStyle = '#f5f1f9'; ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(18, 18, width - 36, height - 36, 24); ctx.fill();
+      ctx.textBaseline = 'top'; let y = pad;
+      for (const row of rows) {
+        ctx.font = (row.bold ? '600 ' : '') + row.size + 'px "Microsoft YaHei", "PingFang SC", sans-serif';
+        ctx.fillStyle = row.color;
+        for (const line of row.lines) { ctx.fillText(line, pad, y); y += Math.ceil(row.size * 1.6); }
+        y += row.gap;
+      }
+      return canvas;
+    }
+
+    document.getElementById('copyOrderId').addEventListener('click', () => {
+      if (bookingReceipt) copyText(bookingReceipt.id);
+    });
+    document.getElementById('saveOrderImage').addEventListener('click', async event => {
+      const trigger = event.currentTarget, receipt = bookingReceipt;
+      if (!receipt || trigger.disabled) return;
+      trigger.disabled = true;
+      try {
+        await document.fonts.ready;
+        const canvas = drawBookingReceipt(receipt);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error('image unavailable');
+        const url = URL.createObjectURL(blob), dialog = document.createElement('dialog');
+        dialog.className = 'receipt-dialog'; dialog.setAttribute('aria-labelledby', 'receiptTitle');
+        dialog.innerHTML = '<h3 id="receiptTitle">保存预约截图</h3><p>点击下载图片；若无法下载，请长按图片保存或直接截屏。</p><img alt="预约凭条，包含预约信息和订单号"><div class="receipt-actions"><button type="button">关闭</button><a>下载图片</a></div>';
+        const image = dialog.querySelector('img'), link = dialog.querySelector('a');
+        image.src = url; link.href = url; link.download = '拍摄预约-' + receipt.id + '.png';
+        dialog.querySelector('button').onclick = () => dialog.close();
+        dialog.addEventListener('close', () => { URL.revokeObjectURL(url); dialog.remove(); trigger.focus(); });
+        document.body.appendChild(dialog); dialog.showModal(); link.focus();
+      } catch { showToast('图片生成失败，请直接截屏保存订单号'); }
+      finally { trigger.disabled = !bookingReceipt; }
+    });
+
     document.getElementById('copyWechat').addEventListener('click', () => copyText(document.getElementById('wechatId').textContent));
     document.getElementById('copyAlipay').addEventListener('click', () => copyText(document.getElementById('alipayId').textContent));
 
@@ -2026,7 +2116,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       attachPicked = null;
       attachName.textContent = '';
       attachBtn.textContent = '上传图片';
-      form.style.display = 'block';
+      form.style.display = '';
       successCard.classList.remove('show');
       clearErrors();
       awarenessConfirmed = false;
@@ -2147,7 +2237,7 @@ function applyPublicEventConfig(event) {
   const remark=document.querySelector('[name=remark]');if(remark)remark.placeholder=c.remarkHint||'';
   const contacts=document.querySelectorAll('.contact-row strong');if(contacts[0])contacts[0].textContent=c.photographer||'';if(contacts[1])contacts[1].textContent=c.phone||'';
   set('wechatId',c.wechat);set('alipayId',c.alipay);
-  const steps=document.querySelector('.pay-steps');steps.style.whiteSpace='pre-line';steps.textContent='付款说明\n'+(c.paymentNote||'');
+  const steps=document.querySelector('.pay-steps');steps.style.whiteSpace='pre-line';steps.textContent='付款说明\n'+(c.paymentNote||'').replaceAll('我已支付','已确认');
 }
 (() => {
   if(sharedEventId!==null||!new URLSearchParams(location.search).has('event-preview'))return;

@@ -53,3 +53,34 @@ test('copying a link retains the studio path but drops admin parameters',async()
   }
  }
 });
+
+test('shared dashboard, payment, editor, guest form and picker behaviour stay in sync',()=>{
+ for(const [file,start,end] of [
+  ['admin','<style id="admin-overview-style">','</style>'],
+  ['admin','<section id="pageOverview"','<div id="pageMain"'],
+  ['admin','function overviewSummary(','function syncOverviewChrome('],
+  ['admin','const nickname=event=>','function openAdminOverview('],
+  ['admin','function hideOverviewTooltip()','async function startAdminScreen('],
+  ['admin','async function startAdminScreen(','\n}'],
+  ['admin','function moneyCents(','const unifiedBaseChrome='],
+  ['admin','renderOrders=function(){if(!DATA?.ok)return;renderOrderMoneyCards','addAdminLinkControls(list);'],
+  ['admin','async function openBatchPaymentDialog()','saving=true;back.disabled=next.disabled=true;try{const result=await scopedDesktopApi'],
+  ['admin','function savedEventDraft(','function ensureSettingsEntry('],
+  ['admin','async function openAppSettings()','// A fresh installation'],
+  ['admin','/* Keep card edges','</script>'],
+  ['index','function captureBookingReceipt(', '      if (receipt.payment)'],
+  ['index',"document.getElementById('copyOrderId').addEventListener", "document.getElementById('copyWechat').addEventListener"],
+  ['index','const photoChoice=document','// ============ 动态加载'],
+  ['index','const slotViewport=','document.addEventListener(\'click\',dismissCompactSlots);'],
+  ['index','<section id="posterGallery"','id="submitBtn"']
+ ]){
+  const shared=pages.map(page=>section(page[file],start,end).trim());
+  assert.ok(shared[0]===shared[1],file+' diverged at '+start);
+ }
+ for(const {admin,index} of pages){
+  assert.ok(admin.includes('startAdminScreen(refresh)')&&admin.includes('if(ADMIN_HOME)return refreshAdminOverview()'));
+  assert.ok(admin.includes("textContent='你好！'")&&admin.includes('复用上次信息'));
+  assert.doesNotMatch(admin,/settingsPrice|价格与消息通知/);
+  assert.match(index,/我已知晓拍摄须知[^]*id="posterGallery" hidden><h3>接单条图例<\/h3>[^]*id="submitBtn"/);
+ }
+});
