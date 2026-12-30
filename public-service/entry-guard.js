@@ -9,7 +9,7 @@ const serviceMethods=new Map([
 ]);
 const guestMethods=new Map([['/api/event','GET'],['/api/events','GET'],['/api/booked','GET'],
  ['/api/order','POST'],['/api/paid','POST'],['/api/my-orders','POST'],['/api/cancel','POST'],['/api/attach','POST']]);
-const adminPosts=new Set(['events','orders','event-publish','event-archive','release','book','paid-toggle',
+const adminPosts=new Set(['events','orders','event-publish','event-update','event-archive','release','book','paid-toggle',
  'export','attach-meta','config','slot','payment-proof','order-update','payment-record','watch-test']);
 const unavailable=new Set(['event-new','event-import','records-merge','mark-paid']);
 export function classifyEntry(request){

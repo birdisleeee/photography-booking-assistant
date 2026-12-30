@@ -95,3 +95,26 @@ test('exports require the correct active session and contain only schedule field
  assert.equal((await review(first.user.id,1,{status:'suspended'})).status,200);
  assert.equal((await call(path,{cookie,data:{}})).status,404);
 });
+
+test('editing an event requires its own photographer and does not use another event quota',async()=>{
+ const {first,second,call,storage}=await accounts();
+ const {cookie}=first;
+ const data={name:'Test',year:2027,dates:['5月1日'],shootDates:{'5月1日':'2027-05-01'},slots:['12:30-13:00'],
+  price:65,publicConfig:{location:'Room A'},requestId:crypto.randomUUID(),expectedActiveId:null};
+ const ev=(await (await call('/t/alice/admin/api/event-publish',{cookie,data})).json()).event;
+ const url='/t/alice/admin/api/event-update?ev='+ev.id;
+ const edit={...ev,eventId:ev.id,expected:ev,expectedPrice:ev.price,dates:['5月1日','5月2日'],
+  shootDates:{...ev.shootDates,'5月2日':'2027-05-02'},publicConfig:{location:'Room B'}};
+ for(const c of ['',second.cookie])assert.equal((await call(url,{cookie:c,data:edit})).status,401);
+ const r=await call(url,{cookie,data:edit});
+ assert.equal(r.status,200);
+ const updated=(await r.json()).event;
+ assert.equal((await storage.get('service:usage')).events,1);
+ const guest=(await (await call('/t/alice/api/event')).json()).event;
+ assert.equal(guest.id,ev.id);
+ assert.equal(guest.publicConfig.location,'Room B');
+ assert.deepEqual(guest.dates,edit.dates);
+ const booking={eventId:ev.id,date:'5月2日',timeSlot:ev.slots[0],cn:'Test',phone:'13900000000',character:'Example',requestId:crypto.randomUUID()};
+ assert.ok((await (await call('/t/alice/api/order',{data:booking})).json()).id);
+ assert.equal((await call(url,{cookie,data:{...edit,expected:updated,dates:ev.dates,shootDates:ev.shootDates}})).status,409);
+});

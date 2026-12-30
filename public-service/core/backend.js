@@ -7,14 +7,61 @@ const read=async(env,key,fallback=null)=>{const v=await env.PAIDAN_KV.get(key);r
 const write=(env,key,value)=>env.PAIDAN_KV.put(key,JSON.stringify(value));
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const amount=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1000000&&Math.abs(v*100-Math.round(v*100))<1e-6;
-function validateEvent(d){
+function validateEvent(d,allowEmptySlots=false){
  if(typeof d.name!=='string'||!d.name.trim()||d.name.length>40||!Number.isInteger(d.year)||d.year<2000||d.year>2100||!amount(d.price))throw Error('名称、年份或单价无效');
  if(!Array.isArray(d.dates)||!d.dates.length||d.dates.length>14||new Set(d.dates).size!==d.dates.length)throw Error('日期不能重复，最多14天');
  for(const day of d.dates){const iso=d.shootDates?.[day];if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||'')||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso||Number(iso.slice(0,4))!==d.year||day!==Number(iso.slice(5,7))+'月'+Number(iso.slice(8,10))+'日')throw Error('拍摄日期无效');}
- if(!Array.isArray(d.slots)||!d.slots.length||d.slots.length>100)throw Error('请设置拍摄时段');
+ if(!Array.isArray(d.slots)||(!allowEmptySlots&&!d.slots.length)||d.slots.length>100)throw Error('请设置拍摄时段');
  let last=-1;for(const slot of d.slots){const m=typeof slot==='string'&&slot.match(/^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/);if(!m)throw Error('时段格式无效');const a=+m[1]*60+ +m[2],b=+m[3]*60+ +m[4];if(a>=b||a<last)throw Error('时段不能重叠');last=b;}
  const limits={subtitle:150,location:150,equipment:150,lighting:150,late:1000,extra:1000,remarkHint:200,photographer:40,phone:30,wechat:80,alipay:80,paymentNote:1000};
- if(!d.publicConfig||typeof d.publicConfig!=='object'||Array.isArray(d.publicConfig)||Object.entries(d.publicConfig).some(([k,v])=>!limits[k]||typeof v!=='string'||v.length>limits[k]))throw Error('客人页面设置无效');
+ if(!d.publicConfig||typeof d.publicConfig!=='object'||Array.isArray(d.publicConfig)||Object.entries(d.publicConfig).some(([k,v])=>!Object.hasOwn(limits,k)||typeof v!=='string'||v.length>limits[k]))throw Error('客人页面设置无效');
+}
+// Edit only the selected event. The coordinator serializes this check with bookings.
+async function updateEvent(env,events,ev,selected,d){
+ if(!ev||!selected||ev.id!==d.eventId||d.expected?.id!==selected)
+  return reply({ok:false,error:'届次不匹配，请重新打开本届设置。'},409);
+ const fields=['name','year','dates','shootDates','slots','price','publicConfig'];
+ const next=Object.fromEntries(fields.map(k=>[k,d[k]]));
+ const noSchedule=ev.status==='archived'&&!ev.slots?.length&&Array.isArray(next.slots)&&!next.slots.length;
+ try{
+  validateEvent(next,noSchedule);
+  if(!next.shootDates||Array.isArray(next.shootDates)||Object.keys(next.shootDates).length!==next.dates.length)
+   throw Error('请核对拍摄日期。');
+ }catch(e){return reply({ok:false,error:e.message},400);}
+ next.name=next.name.trim();
+ const prefix='e:'+ev.id+'/',config=await read(env,prefix+'config',{});
+ const updated={...ev,...next};
+ if(d.expected.status===ev.status&&equal(ev,updated)&&config.price===next.price)return reply({ok:true,event:ev});
+ if(!equal(ev,d.expected)||(config.price??ev.price??0)!==d.expectedPrice)
+  return reply({ok:false,error:'本届设置已变化，请关闭后重新打开再修改。'},409);
+
+ // Preserve all existing slot locks, including manually reserved times.
+ const yearPrefix=String(ev.name).match(/^(\d{4}|\d{2})/)?.[1];
+ const oldYear=ev.year||Number(yearPrefix?.length===2?'20'+yearPrefix:yearPrefix)||new Date(ev.createdAt).getUTCFullYear();
+ const keepsDay=day=>next.dates.includes(day)&&(ev.shootDates?.[day]
+  ? next.shootDates[day]===ev.shootDates[day] : next.year===oldYear);
+ const keepsSlot=(day,slot)=>keepsDay(day)&&next.slots.includes(slot);
+ const conflict=(day,slot='')=>reply({ok:false,error:day+' '+slot+' 已有预约或已锁定，请保留原日期和时段。'},409);
+ const booked=await read(env,prefix+'booked',{});
+ for(const [day,slots] of Object.entries(booked)){
+  for(const slot of slots)if(!keepsSlot(day,slot))return conflict(day,slot);
+ }
+ // Older records may not have a matching lock. Check them before narrowing a schedule.
+ if(!ev.dates.every(keepsDay)||!(ev.slots||[]).every(slot=>next.slots.includes(slot))){
+  for(const id of await read(env,prefix+'orders',[])){
+   const order=await read(env,prefix+'o:'+id);
+   if(order&&!order.cancelled&&!keepsSlot(order.date,order.timeSlot))return conflict(order.date,order.timeSlot);
+  }
+  for(const record of await read(env,prefix+'records',[])){
+   const m=String(record.date).match(/(\d{1,2})[月.](\d{1,2})/);
+   const day=m?Number(m[1])+'月'+Number(m[2])+'日':record.date;
+   if(!record.cancelled&&!keepsDay(day))return conflict(day);
+  }
+ }
+ events[events.indexOf(ev)]=updated;
+ await write(env,'events',events);
+ if(config.price!==next.price)await write(env,prefix+'config',{...config,price:next.price});
+ return reply({ok:true,event:updated});
 }
 function validateProof(p){
  if(p==null)return null;
@@ -28,12 +75,13 @@ export async function extendedRoutes(request,env){
  const url=new URL(request.url),path=url.pathname;
  const admin=path.startsWith('/admin/');
  if(admin&&(url.searchParams.get('key')||request.headers.get('X-Admin-Key'))!==env.ADMIN_KEY)return reply({ok:false,error:'unauthorized'},401);
- const handled=['/admin/api/payment-proof','/admin/api/event-publish','/admin/api/order-update','/admin/api/payment-record','/admin/api/records-merge','/api/paid'];
+ const handled=['/admin/api/payment-proof','/admin/api/event-publish','/admin/api/event-update','/admin/api/order-update','/admin/api/payment-record','/admin/api/records-merge','/api/paid'];
  if(!handled.includes(path))return null;
  if(request.method!=='POST')return reply({ok:false,error:'method not allowed'},405);
  let d;try{d=await request.json();if(!d||typeof d!=='object')throw Error();}catch{return reply({ok:false,error:'bad json'},400);}
  const events=await read(env,'events',[]),active=events.find(e=>e.status==='active');
  const selected=url.searchParams.get('ev'),ev=selected?events.find(e=>e.id===selected):active;
+ if(path==='/admin/api/event-update')return updateEvent(env,events,ev,selected,d);
  if(path==='/admin/api/event-publish'){
   try{validateEvent(d);}catch(e){return reply({ok:false,error:e.message},400);}
   if(typeof d.requestId!=='string'||!/^[\da-f-]{36}$/i.test(d.requestId))return reply({ok:false,error:'缺少发布请求编号'},400);
