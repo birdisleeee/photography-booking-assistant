@@ -1525,7 +1525,9 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
           if (Array.isArray(j.event.dates) && j.event.dates.length) CUR_DATES = j.event.dates;
           if (Array.isArray(j.event.slots) && j.event.slots.length) CUR_SLOTS = j.event.slots;
           document.getElementById('pageTitle').textContent = (j.event.name || '漫展') + ' · 漫展排单预约';
-          bookingEventId=j.event.id;window.currentBookingEvent=j.event;if(window.customerActiveView==='orders'){document.getElementById('pageTitle').textContent='我的预约';document.getElementById('pageSub').textContent='查看自己历届的拍摄记录';}
+          bookingEventId=j.event.id;window.currentBookingEvent=j.event;
+          if(sharedEventId!==null)window.dispatchEvent(new Event('booking-ready'));
+          if(window.customerActiveView==='orders'){document.getElementById('pageTitle').textContent='我的预约';document.getElementById('pageSub').textContent='查看自己历届的拍摄记录';}
           applyPublicEventConfig(j.event);if(window.customerActiveView==='orders'){document.getElementById('pageTitle').textContent='我的预约';document.getElementById('pageSub').textContent='查看自己历届的拍摄记录';}
           if(j.event.publicConfig){booked=ensureDay({});fetchRemoteBooked();}
           renderDateRadios();
@@ -2212,7 +2214,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       });
     }
 
-    if (/[?&]admin=1/.test(location.search)) enableAdmin();
+    if (sharedEventId===null&&/[?&]admin=1/.test(location.search)) enableAdmin();
 
     let titleClicks = 0;
     let titleTimer = null;
@@ -2220,7 +2222,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       titleClicks++;
       clearTimeout(titleTimer);
       titleTimer = setTimeout(() => { titleClicks = 0; }, 1500);
-      if (titleClicks >= 5) { titleClicks = 0; enableAdmin(); showToast('已进入排单管理'); }
+      if (sharedEventId===null&&titleClicks >= 5) { titleClicks = 0; enableAdmin(); showToast('已进入排单管理'); }
     });
 
     // ============ 启动 ============
@@ -2245,7 +2247,7 @@ function applyPublicEventConfig(event) {
   const steps=document.querySelector('.pay-steps');steps.style.whiteSpace='pre-line';steps.textContent='付款说明\n'+(c.paymentNote||'').replaceAll('我已支付','已确认');
 }
 (() => {
-  if(!new URLSearchParams(location.search).has('event-preview'))return;
+  if(sharedEventId!==null||!new URLSearchParams(location.search).has('event-preview'))return;
   document.documentElement.classList.add('event-preview');
   document.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();},true);
   window.addEventListener('message',e=>{
@@ -2295,7 +2297,7 @@ async function submitBooking(data){
 }
 submitToSheet=submitBooking;
 fetchRemoteBooked=async function(){
- if(new URLSearchParams(location.search).has('event-preview')||!bookingEventId)return;
+ if((sharedEventId===null&&new URLSearchParams(location.search).has('event-preview'))||!bookingEventId)return;
  try{const r=await fetch('/api/booked',{cache:'no-store'}),j=await r.json();if(!j.ok)return;if(j.eventId&&j.eventId!==bookingEventId){submitBtn.disabled=true;submitBtn.textContent='当前届已更新，请刷新页面';return;}booked=ensureDay(j.booked||{});renderSlots(select.value);}catch{}
 };
 async function reportBookingPayment(){
@@ -2307,7 +2309,9 @@ async function reportBookingPayment(){
 <script>
 // Account views use plain text nodes for all customer/event/order content.
 (() => {
-  if(new URLSearchParams(location.search).has('event-preview')){document.body.classList.remove('customer-loading');return;}
+  const sharedBooking=sharedEventId!==null;
+  if(!sharedBooking&&new URLSearchParams(location.search).has('event-preview')){document.body.classList.remove('customer-loading');return;}
+  let photographerPreview=false;
   const $=id=>document.getElementById(id),access=$('customerAccess'),bookings=$('customerBookings');
   let user=null,view='booking',generation=0,nextCursor=null,loaded=[],authMode='login';
   window.customerSessionUser=null;window.customerActiveView='booking';
@@ -2326,6 +2330,10 @@ async function reportBookingPayment(){
     if(!next){loaded=[];$('customerOrderList').replaceChildren();$('orderForm').reset();lastBooking=null;bookingReceipt=null;bookingRequest=null;}
     user=next;window.customerSessionUser=next;$('customerAccountBar').hidden=false;$('customerIdentity').textContent=next?next.username:'客人账号';$('customerLoginStatus').textContent=next?'已登录':'未登录';$('customerAccountId').textContent=next?'ID · '+next.id.slice(0,8):'登录后管理预约';$('customerAccountBar').classList.toggle('is-signed-in',!!next);$('customerLogout').setAttribute('aria-label',next?'退出登录':'登录 / 注册');$('customerLogout').title=next?'退出登录':'登录 / 注册';
     document.body.classList.remove('customer-loading');document.body.classList.toggle('customer-signed-out',!next);
+    if(photographerPreview){
+      submitBtn.formNoValidate=!next;
+      if(!submitBtn.disabled)submitBtn.textContent=next?'提交预约':'登录客人账号后预约';
+    }
     if(changed&&next){fillProfile();loadProfile(next.id);}
   }
   async function customerFetch(path,body){
@@ -2338,28 +2346,47 @@ async function reportBookingPayment(){
   function navigate(next){
     document.body.classList.remove('customer-access-open');generation++;view=next;window.customerActiveView=next;document.body.classList.toggle('customer-orders-view',next==='orders');
     document.querySelectorAll('.public-nav button').forEach(b=>b.classList.toggle('on',b.id===(next==='orders'?'publicOrders':'publicBooking')));
-    titleForView();if(!user){showAccess('login');return;}
+    titleForView();
+    if(!user&&!(photographerPreview&&view==='booking')){showAccess('login');return;}
+    document.body.classList.remove('customer-signed-out');
     access.hidden=true;bookings.hidden=next!=='orders';
     if(next==='orders')loadOrders(false);else{if(!$('successCard').classList.contains('show'))$('orderForm').style.display='';}
     window.scrollTo({top:0,behavior:'smooth'});
   }
+  // A photographer can inspect the live form without creating a booking as an admin.
+  form.addEventListener('submit',e=>{
+    if(!photographerPreview||user)return;
+    e.preventDefault();e.stopImmediatePropagation();showAccess('login');
+  },true);
   function showAccess(mode='login',message=''){
+    if(!user)document.body.classList.add('customer-signed-out');
+    if(document.body.classList.contains('drawer-open'))document.querySelector('.drawer-close')?.click();
+    window.scrollTo(0,0);
     document.body.classList.add('customer-access-open');authMode=mode;access.hidden=false;bookings.hidden=true;access.replaceChildren();
-    const heading=node('h2',mode==='register'?'创建客人账号':mode==='recover'?'找回账号':'登录拍摄排单');heading.id='customerAccessTitle';
+    const heading=node('h2',mode==='register'?'创建客人账号':mode==='recover'?'找回账号':sharedBooking?'登录客人账号':'登录拍摄排单');heading.id='customerAccessTitle';
     access.append(heading,node('p',mode==='register'?'注册后，你的预约会保存在账号里，换设备登录也能查看。':mode==='recover'?'使用注册时保存的恢复码设置新密码。':view==='orders'?'登录后，在这里查看自己历届的预约。':'一个账号，查看和管理自己的历届拍摄预约。'));
+    if(sharedBooking&&mode==='login'&&view==='booking'){
+      const updateCaption=()=>{const ev=window.currentBookingEvent;if(ev&&heading.isConnected)heading.nextElementSibling.textContent=ev.name+' · 登录后填写拍摄预约';};
+      if(window.currentBookingEvent)updateCaption();
+      else window.addEventListener('booking-ready',updateCaption,{once:true});
+    }
     const form=node('form');form.id='customerAuthForm';
     const field=(id,label,type,autocomplete)=>{const l=node('label',label);l.htmlFor=id;const input=node('input');input.id=id;input.name=id;input.type=type;input.autocomplete=autocomplete;input.required=true;input.maxLength=id==='customerUsername'?24:id==='customerRecovery'?48:128;form.append(l,input);return input;};
-    const username=field('customerUsername',mode==='register'?'用户名（CN）':'用户名','text','username');username.placeholder=mode==='register'?'请填写 CN':'请输入 CN 或管理员用户名';username.autocapitalize='none';username.spellcheck=false;
+    const username=field('customerUsername',mode==='register'?'用户名（CN）':'用户名','text','username');username.placeholder=sharedBooking||mode==='register'?'请填写 CN':'请输入 CN 或管理员用户名';username.autocapitalize='none';username.spellcheck=false;
     const recovery=mode==='recover'?field('customerRecovery','账号恢复码','text','off'):null;
     const password=field('customerPassword',mode==='recover'?'新密码':'密码','password',mode==='login'?'current-password':'new-password');password.minLength=mode==='login'?1:12;password.placeholder=mode==='login'?'请输入密码':'至少 12 个字符';
     const confirmation=mode==='login'?null:field('customerPasswordConfirm','再次输入密码','password','new-password');
     const error=node('div',message,'customer-auth-error');error.id='customerAuthError';error.setAttribute('role','alert');const submit=node('button',mode==='register'?'注册并登录':mode==='recover'?'重设密码':'登录','primary');submit.type='submit';form.append(error,submit);access.append(form);
-    const links=node('div',undefined,'customer-auth-links');for(const [kind,label] of mode==='login'?[['register','没有账号？注册'],['recover','忘记密码']]:[['login','已有账号，返回登录']]){const b=node('button',label);b.type='button';b.onclick=()=>showAccess(kind);links.append(b);}access.append(links);
+    const links=node('div',undefined,'customer-auth-links');for(const [kind,label] of mode==='login'?[['register','没有账号？注册'],['recover','忘记密码']]:[['login','已有账号，返回登录']]){const b=node('button',label);b.type='button';b.onclick=()=>showAccess(kind);links.append(b);}
+    if(photographerPreview&&mode==='login'){
+      const back=node('button','返回预约页');back.type='button';back.onclick=()=>navigate('booking');links.append(back);
+    }
+    access.append(links);
     if(mode==='register')access.append(node('small','用户名请填写 CN（2–24 位中文、字母、数字或下划线，以中文或字母开头）；预约时再填写联系信息。密码只用于本账号，请勿与其他重要账号共用。'));
     form.onsubmit=async e=>{
       e.preventDefault();if(submit.disabled)return;if(confirmation&&confirmation.value!==password.value){error.textContent='两次输入的密码不一致';confirmation.focus();return;}
       submit.disabled=true;error.textContent='';
-      try{const result=await customerFetch(mode==='login'?'/api/auth/login':'/api/customer/auth/'+mode,{username:username.value,password:password.value,...(recovery?{recoveryCode:recovery.value.trim()}: {})});form.reset();if(result.role==='admin'){location.replace('/admin');return;}accountState(result.user);if(result.recoveryCode)showRecoveryBackup(result.recoveryCode);else navigate(view);}
+      try{const result=await customerFetch(!sharedBooking&&mode==='login'?'/api/auth/login':'/api/customer/auth/'+mode,{username:username.value,password:password.value,...(recovery?{recoveryCode:recovery.value.trim()}: {})});form.reset();if(!sharedBooking&&result.role==='admin'){location.replace('/admin');return;}accountState(result.user);if(result.recoveryCode)showRecoveryBackup(result.recoveryCode);else navigate(view);}
       catch(e){error.textContent=e.name==='TimeoutError'?'连接超时，请重试':e.message;submit.disabled=false;}
     };
   }
@@ -2462,7 +2489,19 @@ async function reportBookingPayment(){
   $('customerLogout').onclick=async()=>{if(!user){showAccess('login');return;}const b=$('customerLogout');b.disabled=true;try{await customerFetch('/api/customer/auth/logout',{});generation++;loaded=[];$('customerOrderList').replaceChildren();closeCustomerDialogs();$('backBtn').click();lastBooking=null;bookingRequest=null;bookingReceipt=null;accountState(null);showAccess('login');}catch(e){showToast(e.message);}finally{b.disabled=false;}};
   window.openCustomerAccess=()=>showAccess('login');
   window.resetCustomerSession=()=>{generation++;closeCustomerDialogs();document.querySelectorAll('.modal.show').forEach(m=>m.classList.remove('show'));accountState(null);showAccess('login','登录已过期，请重新登录');};
-  (async()=>{try{const result=await customerFetch('/api/auth/me');if(result.role==='admin'){location.replace('/admin');return;}accountState(result.user);if(user)navigate(view);else showAccess('login');}catch(e){accountState(null);showAccess('login','账号服务暂时不可用，请稍后刷新重试。');}})();
+  (async()=>{
+    try{
+      let result=await customerFetch('/api/auth/me');
+      if(result.role==='admin'){
+        if(!sharedBooking){location.replace('/admin');return;}
+        // A customer session can coexist with the photographer session in this browser.
+        result=await customerFetch('/api/customer/auth/me');
+        photographerPreview=true;
+      }
+      accountState(result.user);
+      if(user||photographerPreview)navigate(view);else showAccess('login');
+    }catch(e){accountState(null);showAccess('login','账号服务暂时不可用，请稍后刷新重试。');}
+  })();
 })();
 </script>
 

@@ -2045,7 +2045,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       });
     }
 
-    if (/[?&]admin=1/.test(location.search)) enableAdmin();
+    if (sharedEventId===null&&/[?&]admin=1/.test(location.search)) enableAdmin();
 
     let titleClicks = 0;
     let titleTimer = null;
@@ -2053,7 +2053,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       titleClicks++;
       clearTimeout(titleTimer);
       titleTimer = setTimeout(() => { titleClicks = 0; }, 1500);
-      if (titleClicks >= 5) { titleClicks = 0; enableAdmin(); showToast('已进入排单管理'); }
+      if (sharedEventId===null&&titleClicks >= 5) { titleClicks = 0; enableAdmin(); showToast('已进入排单管理'); }
     });
 
     // ============ 启动 ============
@@ -2088,7 +2088,7 @@ function applyPublicEventConfig(event) {
   const steps=document.querySelector('.pay-steps');steps.style.whiteSpace='pre-line';steps.textContent='付款说明\n'+(c.paymentNote||'');
 }
 (() => {
-  if(!new URLSearchParams(location.search).has('event-preview'))return;
+  if(sharedEventId!==null||!new URLSearchParams(location.search).has('event-preview'))return;
   document.documentElement.classList.add('event-preview');
   document.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();},true);
   window.addEventListener('message',e=>{
@@ -2137,7 +2137,7 @@ async function submitBooking(data){
 }
 submitToSheet=submitBooking;
 fetchRemoteBooked=async function(){
- if(new URLSearchParams(location.search).has('event-preview')||!bookingEventId)return;
+ if((sharedEventId===null&&new URLSearchParams(location.search).has('event-preview'))||!bookingEventId)return;
  try{const r=await fetch('/api/booked',{cache:'no-store'}),j=await r.json();if(!j.ok)return;if(j.eventId&&j.eventId!==bookingEventId){submitBtn.disabled=true;submitBtn.textContent='当前届已更新，请刷新页面';return;}booked=ensureDay(j.booked||{});renderSlots(select.value);}catch{}
 };
 async function reportBookingPayment(){
