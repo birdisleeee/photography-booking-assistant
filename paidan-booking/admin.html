@@ -653,6 +653,32 @@ body.admin-home #pageMain,body.admin-home #pageOrders{display:none!important}
 .setup-empty .empty-setup button:hover { background:#413b4e; }
 </style>
 <style>
+/* Keep card edges and editable fields distinct on light backgrounds. */
+:root {
+  --line:#ddd6e6;
+  --panel-edge:#c9bed6;
+  --panel-shadow:0 2px 6px #39244e10,0 1px 2px #39244e0c;
+  --field-edge:#b7a9c9;
+  --field-shadow:0 1px 3px #39244e12;
+}
+.builder-section,.shoot-day,.settings-section,.batch-payment-row,.admin-link-user,
+.overview-panel,.overview-metric,#pageOrders .stat:not(.on) {
+  border-color:var(--panel-edge);
+  box-shadow:var(--panel-shadow);
+}
+@media(min-width:900px) {
+  #pageOrders .card { border-color:var(--panel-edge); box-shadow:var(--panel-shadow); }
+}
+.builder-section>h5,.builder-settings .retouch-rates { border-color:var(--line); }
+.builder-settings :is(input:not([type=checkbox],[type=file]),textarea,select),
+:is(.editor-label,.form-row,.price-row,.desktop-search,.desktop-controls,.order-list-filters,
+    .settings-dialog,.admin-link-dialog) :is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select) {
+  border-color:var(--field-edge);
+  box-shadow:var(--field-shadow);
+}
+.builder-settings :is(input,textarea,select):focus-visible,.form-row input:focus {
+  border-color:#8975a5;
+}
 @media (forced-colors: none) {
   ::-webkit-scrollbar { width:6px; height:6px; }
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
