@@ -100,6 +100,186 @@ body:has(dialog[open]){overflow:hidden}
   }
 }
 </style>
+<style>
+#choiceList {
+  position:fixed; z-index:4000; box-sizing:border-box; margin:0; padding:6px; overflow:auto;
+  overscroll-behavior:contain; border:1px solid #d1c5df; border-radius:15px; background:white;
+  color:#44394e; box-shadow:0 9px 26px #3925491c,0 2px 5px #3925490a; scrollbar-width:thin;
+}
+#choiceList [role=option] {
+  display:flex; justify-content:space-between; align-items:center; gap:12px; border-radius:9px;
+  padding:9px 12px; box-sizing:border-box; min-height:44px; font-size:15px; line-height:1.5;
+  cursor:pointer; overflow-wrap:anywhere;
+}
+#choiceList [role=option]+[role=option] { margin-top:2px; }
+#choiceList [role=option]:hover,#choiceList [data-current] { background:#f6f3fa; }
+#choiceList [aria-selected=true] { background:#eee8f6; color:#57416e; font-weight:550; }
+#choiceList [aria-selected=true]::after {
+  content:""; width:6px; height:11px; flex:none; border:solid #70548d;
+  border-width:0 2px 2px 0; margin:-3px 3px 0 0; transform:rotate(45deg);
+}
+/* Shared single-choice controls. Keep form values and keyboard handling native. */
+select:not([multiple],[size],[name=timeSlot]) {
+  cursor:pointer; text-overflow:ellipsis; min-width:0;
+  border-radius:11px; color:#493f57; transition:border-color .15s,box-shadow .15s;
+}
+select:not([multiple],[size],[name=timeSlot]):disabled { cursor:default; opacity:.66; }
+select:not([multiple],[size],[name=timeSlot]):enabled:hover { border-color:#9c8bb2; }
+select:not([multiple],[size],[name=timeSlot]):focus-visible {
+  outline:2px solid #9d8ab9; outline-offset:2px;
+}
+@supports (appearance:base-select) and selector(select::picker(select)) {
+  select:not([multiple],[size],[name=timeSlot]),select:not([multiple],[size],[name=timeSlot])::picker(select) {
+    appearance:base-select;
+  }
+  select:not([multiple],[size],[name=timeSlot]) {
+    display:inline-flex; align-items:center; justify-content:space-between; gap:10px;
+    padding-inline:12px; vertical-align:middle; line-height:1.5;
+  }
+  select:not([multiple],[size],[name=timeSlot])::picker-icon {
+    content:""; flex:none; width:7px; height:7px; margin:-3px 3px 0 0; color:#806d94;
+    border:solid currentColor; border-width:0 1.6px 1.6px 0; transform:rotate(45deg);
+  }
+  select:not([multiple],[size],[name=timeSlot]):open::picker-icon { transform:rotate(225deg); margin-top:3px; }
+  select:open { border-color:#9680b0; }
+  select::picker(select) {
+    box-sizing:border-box; margin-block:6px; padding:6px;
+    min-inline-size:max(anchor-size(width),144px); max-inline-size:min(92vw, max(360px,anchor-size(width)));
+    max-block-size:min(320px,45dvh); overflow:auto; overscroll-behavior:contain;
+    border:1px solid #d1c5df; border-radius:15px; background:#fff;
+    box-shadow:0 9px 26px #3925491c,0 2px 5px #3925490a;
+    scrollbar-width:thin; scrollbar-color:#c5bad3 transparent;
+  }
+  select:not([multiple],[size],[name=timeSlot]) option {
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    min-height:40px; margin:0; padding:9px 12px; box-sizing:border-box;
+    border:0; border-radius:9px; background:#fff; color:#44394e;
+    font:inherit; font-size:max(14px,1em); line-height:1.5; cursor:pointer;
+    white-space:normal; overflow-wrap:anywhere; text-align:left;
+  }
+  select:not([multiple],[size],[name=timeSlot]) option + option { margin-top:2px; }
+  select:not([multiple],[size],[name=timeSlot]) option:is(:hover,:focus-visible) {
+    background:#f6f3fa; color:#4c385e;
+  }
+  select:not([multiple],[size],[name=timeSlot]) option:checked {
+    background:#eee8f6; color:#57416e; font-weight:550;
+  }
+  select:not([multiple],[size],[name=timeSlot]) option:focus-visible { outline:2px solid #a897be; outline-offset:-2px; }
+  select:not([multiple],[size],[name=timeSlot]) option:disabled { color:#a69cae; cursor:default; }
+  select option::checkmark {
+    content:""; order:1; flex:none; width:6px; height:11px; margin:-3px 3px 0 0;
+    border:solid #70548d; border-width:0 2px 2px 0; transform:rotate(45deg);
+  }
+  @media(max-width:899px),(pointer:coarse) {
+    select:not([multiple],[size],[name=timeSlot]) option { min-height:44px; font-size:15px; }
+  }
+}
+@supports (appearance:base-select) and selector(select::picker(select)) {
+  .scope svg { display:none; }
+}
+</style>
+<script>
+// Older engines lack styleable select pickers. Keep the original form control and change events.
+(() => {
+  if (CSS.supports('appearance:base-select') && CSS.supports('selector(select::picker(select))')) return;
+  const selector='select:not([multiple],[size],[name=timeSlot]):enabled';
+  const list=document.createElement('div');
+  list.id='choiceList';
+  list.setAttribute('role','listbox');
+  let field,items,index;
+  function close(){
+    if(!field)return;
+    observer.disconnect();
+    for(const attr of ['aria-controls','aria-expanded','aria-activedescendant'])field.removeAttribute(attr);
+    list.remove();
+    field=null;items=null;
+  }
+  function highlight(i){
+    if(!items[i])return;
+    list.children[index]?.removeAttribute('data-current');
+    index=i;
+    const row=list.children[i];
+    row.setAttribute('data-current','');
+    field.setAttribute('aria-activedescendant',row.id);
+    if(row.offsetTop<list.scrollTop)list.scrollTop=row.offsetTop-6;
+    else if(row.offsetTop+row.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=row.offsetTop+row.offsetHeight-list.clientHeight+6;
+  }
+  function choose(i){
+    if(!field)return;
+    const control=field,option=items[i];
+    close();
+    if(!option || !control.contains(option) || option.selected)return;
+    option.selected=true;
+    for(const name of ['input','change'])control.dispatchEvent(new Event(name,{bubbles:true}));
+  }
+  function open(control){
+    close();
+    const options=Array.from(control.options).filter(o=>!o.matches(':disabled,[hidden]'));
+    if(!options.length)return;
+    control.focus({preventScroll:true});
+    field=control;items=options;
+    const label=field.getAttribute('aria-label')||field.labels?.[0]?.firstChild?.textContent||'请选择';
+    list.setAttribute('aria-label',label);
+    list.replaceChildren(...items.map((option,i)=>{
+      const row=document.createElement('div');
+      row.textContent=option.label;
+      row.id='choiceRow'+i;
+      row.setAttribute('role','option');
+      row.setAttribute('aria-selected',String(option.selected));
+      row.onclick=()=>choose(i);
+      return row;
+    }));
+    field.setAttribute('aria-expanded','true');
+    field.setAttribute('aria-controls',list.id);
+    (field.closest('dialog,.modal')||document.body).append(list);
+    const r=field.getBoundingClientRect(),w=document.documentElement.clientWidth,h=innerHeight;
+    const width=Math.min(w-24,Math.max(r.width,172));
+    list.style.width=width+'px';
+    list.style.left=Math.max(12,Math.min(r.left,w-12-width))+'px';
+    const below=h-r.bottom-18,above=r.top-18;
+    const up=below<Math.min(320,items.length*46+14)&&above>below;
+    list.style.maxHeight=Math.min(320,up?above:below)+'px';
+    list.style.top=(up?r.top-6-list.offsetHeight:r.bottom+6)+'px';
+    highlight(Math.max(0,items.findIndex(o=>o.selected)));
+    observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','disabled','class']});
+  }
+  document.addEventListener('pointerdown',event=>{
+    if(field&&!list.contains(event.target)&&event.target!==field)close();
+  },true);
+  document.addEventListener('mousedown',event=>{
+    if(event.target.matches(selector)||list.contains(event.target))event.preventDefault();
+  },true);
+  document.addEventListener('click',event=>{
+    if(!event.target.matches(selector))return;
+    event.preventDefault();
+    if(event.target===field)close();else open(event.target);
+  },true);
+  window.addEventListener('keydown',event=>{
+    if(!field){
+      if(event.target.matches?.(selector)&&['Enter',' ','ArrowDown','ArrowUp'].includes(event.key)){
+        event.preventDefault();event.stopPropagation();open(event.target);
+      }
+      return;
+    }
+    if(event.key==='Tab'||event.ctrlKey||event.metaKey||event.altKey){close();return;}
+    event.preventDefault();event.stopPropagation();
+    if(event.key==='Escape')close();
+    else if(event.key==='Enter'||event.key===' ')choose(index);
+    else if(event.key==='ArrowDown')highlight(index+1);
+    else if(event.key==='ArrowUp')highlight(index-1);
+    else if(event.key==='Home')highlight(0);
+    else if(event.key==='End')highlight(items.length-1);
+    else if(event.key.length===1)highlight(items.findIndex(o=>o.label.toLowerCase().startsWith(event.key.toLowerCase())));
+  },true);
+  document.addEventListener('focusin',e=>{if(field&&field!==e.target&&!list.contains(e.target))close();},true);
+  document.addEventListener('scroll',e=>{if(field&&e.target!==list)close();},true);
+  window.addEventListener('resize',close);
+  window.addEventListener('blur',close);
+  const observer=new MutationObserver(()=>{
+    if(field&&(!field.isConnected||!field.getClientRects().length||field.disabled||!field.contains(items[0])))close();
+  });
+})();
+</script>
 </head><body><main><header class="top"><div class="brand"><svg viewBox="0 0 24 26" aria-hidden="true"><path d="M4 10 3 2l7 4a13 13 0 0 1 4 0l7-4-1 8c2 2 3 5 2 8-1 4-5 6-10 6S3 22 2 18c-1-3 0-6 2-8Z" fill="currentColor"/><path d="M7 13h2m6 0h2" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>拍摄排单</div><button class="btn hidden" id="logout">退出登录</button></header><section class="hero"><h1 id="heading">自助预约，拍摄有序</h1><p id="subtitle">下载安装或打开网页，申请自己的摄影师账号。审核通过并获得额度后，创建场次、分享预约链接，客人填表后自动排单。</p></section><p class="error" id="error" role="status"></p><div id="view"></div><footer>公共版采用申请注册制，所有使用额度由运营者审核分配。<br>自行部署可使用自己的资源。<a href="https://github.com/birdisleeee/photography-booking-assistant" target="_blank" rel="noopener">开源项目与安装说明</a></footer></main><dialog id="confirmDialog"><h2>请再次确认</h2><p id="confirmation"></p><p class="error" id="confirmError"></p><div class="actions"><button class="btn" id="cancelConfirm">返回修改</button><button class="btn primary" id="acceptConfirm">确认提交</button></div></dialog>
 <dialog id="exportDialog" aria-labelledby="exportTitle">
  <div class="export-header">
@@ -351,7 +531,7 @@ function wireExport(u){
  };
 }
 function renderAccount(j){
- current=j.user;const u=j.user,q=u.quota,usage=j.accountUsage?.usage||{},daily=j.accountUsage?.daily||{};$('heading').textContent='你好，'+u.name;$('subtitle').textContent='管理你的账号、预约链接和使用额度。';$('logout').classList.remove('hidden');
+ current=j.user;const u=j.user,q=u.quota,usage=j.accountUsage?.usage||{},daily=j.accountUsage?.daily||{};$('heading').textContent='你好！'+u.name;$('subtitle').textContent='管理你的账号、预约链接和使用额度。';$('logout').classList.remove('hidden');
  const cells=Object.entries(quotaNames).map(([k,l])=>'<div class="metric"><small>'+(k==='bytes'?'存储（MiB）':l)+'</small><strong>'+(k==='bytes'?(((usage.bytes||0)>0&&usage.bytes<1048576?'&lt; 1':Math.ceil((usage.bytes||0)/1048576))+' / '+q.bytes/1048576):((k==='requestsPerDay'?(daily.day===new Date().toISOString().slice(0,10)?daily.count:0):usage[k])||0)+' / '+q[k])+'</strong></div>').join('');
  $('view').innerHTML='<section class="card"><div class="account-id"><h2>'+esc(u.name)+'</h2><span class="pill '+u.status+'">'+labels[u.status]+'</span>'+(u.status==='active'?'<button class="btn" id="openExport" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>导出数据</button>':'')+'</div><div class="account-meta"><span>账号：'+esc(u.username)+'</span>'+(j.creatorMessage?'<button type="button" id="showMessage" class="letter-link"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>创作者留言</button>':'')+'</div>'+(!j.creatorMessage&&u.reviewNote?'<p class="details">审核说明：'+esc(u.reviewNote)+'</p>':'')+(u.status==='active'?'<div class="actions"><a id="enterDashboard" class="btn primary" href="/t/'+u.slug+'/admin">进入排单后台</a><a data-booking-link="/t/'+u.slug+'/" class="btn" href="/t/'+u.slug+'/">查看客人预约页</a><button class="btn" id="copyBookingLink">复制通用链接</button></div>':'<div class="notice">'+esc(accountNotices[u.status]||'账号当前不可用，请联系运营者确认状态。')+'</div>')+'</section><section class="card"><h2>已获批的使用额度</h2><div class="rows">'+cells+'</div><p class="quota-hint">场次和预约包含已归档的场次和已取消的预约。通知每发送一次计一次，失败后重试也计入。图片、排单记录和待发送的通知共用存储额度。每日请求次数在北京时间早上 8 点重置。</p></section><section class="card yellow"><h2>申请增加额度</h2>'+(u.request?.status==='pending'?'<p class="notice">已有待审核额度申请，请等待处理。</p><p class="details">'+esc(quotaText(u.request.quota))+'\n'+esc(u.request.reason)+'</p>':'<p class="muted">填写你希望调整后的总额度。提交申请不会立即增加额度。</p><form id="quotaRequest">'+quotaForm(q)+'<label for="quotaReason">为什么需要增加？</label><textarea id="quotaReason" name="reason" maxlength="500" required></textarea><div class="actions"><button type="submit" class="btn primary">预览并申请</button></div></form>')+'</section>';
  if(u.status==='active'){
@@ -380,7 +560,7 @@ async function renderOwner(){
  document.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{const u=d.users.find(u=>u.id===b.dataset.remove);confirmAction('移除未分配额度的空申请：'+u.username+'\n该账号的登录会话将失效。',()=>api('owner/remove-application',{id:u.id,expectedRevision:u.revision}))});
 }
 function review(u){
- const wrapper=document.createElement('section');wrapper.className='card';wrapper.id='reviewEditor';$('reviewEditor')?.remove();wrapper.innerHTML='<h2>审核 '+esc(u.username)+'</h2><form id="reviewForm"><label>审核结果</label><select name="status"><option value="active">批准使用并分配额度</option><option value="rejected">拒绝申请</option><option value="suspended">暂停账号</option></select>'+quotaForm(u.quota,'review')+'<div class="actions"><button class="btn" type="button" id="starterQuota">填入首批建议额度</button>'+(u.request?.status==='pending'?'<button class="btn" type="button" id="requestedQuota">采用申请数值</button>':'')+'</div><label>给申请者的审核说明</label><textarea placeholder="直接填写留言，段落间空一行。系统会在文末附上调整后的额度。" name="note" maxlength="500">'+esc(u.reviewNote)+'</textarea><label class="check"><input type="checkbox" name="notify">将说明作为创作者留言，下次打开时弹出并附上本次额度</label><div class="actions"><button type="button" class="btn" id="cancelReview">返回列表</button><button class="btn primary" type="submit">预览审核结果</button></div></form>'; $('view').prepend(wrapper);wrapper.scrollIntoView({behavior:'smooth'});
+ const wrapper=document.createElement('section');wrapper.className='card';wrapper.id='reviewEditor';$('reviewEditor')?.remove();wrapper.innerHTML='<h2>审核 '+esc(u.username)+'</h2><form id="reviewForm"><label for="reviewStatus">审核结果</label><select name="status" id="reviewStatus"><option value="active">批准使用并分配额度</option><option value="rejected">拒绝申请</option><option value="suspended">暂停账号</option></select>'+quotaForm(u.quota,'review')+'<div class="actions"><button class="btn" type="button" id="starterQuota">填入首批建议额度</button>'+(u.request?.status==='pending'?'<button class="btn" type="button" id="requestedQuota">采用申请数值</button>':'')+'</div><label>给申请者的审核说明</label><textarea placeholder="直接填写留言，段落间空一行。系统会在文末附上调整后的额度。" name="note" maxlength="500">'+esc(u.reviewNote)+'</textarea><label class="check"><input type="checkbox" name="notify">将说明作为创作者留言，下次打开时弹出并附上本次额度</label><div class="actions"><button type="button" class="btn" id="cancelReview">返回列表</button><button class="btn primary" type="submit">预览审核结果</button></div></form>'; $('view').prepend(wrapper);wrapper.scrollIntoView({behavior:'smooth'});
  const f=$('reviewForm'),fill=q=>Object.keys(quotaNames).forEach(k=>f.elements[k].value=k==='bytes'?q[k]/1048576:q[k]);$('starterQuota').onclick=()=>fill({events:20,orders:200,bytes:100*1048576,notifications:600,requestsPerDay:1000});if($('requestedQuota'))$('requestedQuota').onclick=()=>fill(u.request.quota);$('cancelReview').onclick=()=>wrapper.remove();f.onsubmit=e=>{e.preventDefault();const next={id:u.id,expectedRevision:u.revision,status:f.elements.status.value,quota:getQuota(f),note:f.elements.note.value,notify:f.elements.notify.checked};confirmAction('账号：'+u.username+'\n审核结果：'+labels[next.status]+'\n分配额度：\n'+quotaText(next.quota)+'\n说明：'+next.note+(next.notify?'\n将向此账号弹出创作者留言':''),()=>api('owner/review',next))};
 }
 async function load(){try{const j=await api('me');$('error').textContent='';if(j.owner){await renderOwner()}else renderAccount(j)}catch(e){if(e.message==='请先登录'){renderAuth()}else error(e)}}

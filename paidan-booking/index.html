@@ -209,7 +209,9 @@
       gap:4px; font-variant-numeric:tabular-nums; font-size:13px;
     }
     .select-options .select-option .tag { padding:1px 3px; white-space:nowrap; }
-    .select-options .select-option.active { color:white; background:#312938; }
+    .select-options .select-option.active { color:#57416e; background:#eee8f6; font-weight:550; }
+    .select-options .select-option:not(.disabled,.active):hover { background:#f6f3fa; color:#4c385e; }
+    .select-options .select-option:focus-visible { outline:2px solid #a897be; outline-offset:-2px; }
     .select-trigger:focus-visible { outline:2px solid #aa94c9; border-radius:6px; }
     .select-option {
       display: flex;
@@ -948,7 +950,7 @@
   .radio-group label:has(input:checked) { color:#fff; background:#29232f; border-color:#29232f; }
   .radio-group input:checked + span { color:#fff; }
   .select-trigger { font-size:13px; }
-  .select-options { box-shadow:0 2px 10px #35284308; }
+  .select-options { box-shadow:0 4px 14px #3925490f; }
   .select-option { font-size:12px; }
   .my-orders-link { font-size:12px !important; padding-top:16px; }
   .my-orders-search { flex-wrap:wrap; }
@@ -1203,6 +1205,183 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
   }
 }
 </style>
+<style>
+#choiceList {
+  position:fixed; z-index:4000; box-sizing:border-box; margin:0; padding:6px; overflow:auto;
+  overscroll-behavior:contain; border:1px solid #d1c5df; border-radius:15px; background:white;
+  color:#44394e; box-shadow:0 9px 26px #3925491c,0 2px 5px #3925490a; scrollbar-width:thin;
+}
+#choiceList [role=option] {
+  display:flex; justify-content:space-between; align-items:center; gap:12px; border-radius:9px;
+  padding:9px 12px; box-sizing:border-box; min-height:44px; font-size:15px; line-height:1.5;
+  cursor:pointer; overflow-wrap:anywhere;
+}
+#choiceList [role=option]+[role=option] { margin-top:2px; }
+#choiceList [role=option]:hover,#choiceList [data-current] { background:#f6f3fa; }
+#choiceList [aria-selected=true] { background:#eee8f6; color:#57416e; font-weight:550; }
+#choiceList [aria-selected=true]::after {
+  content:""; width:6px; height:11px; flex:none; border:solid #70548d;
+  border-width:0 2px 2px 0; margin:-3px 3px 0 0; transform:rotate(45deg);
+}
+/* Shared single-choice controls. Keep form values and keyboard handling native. */
+select:not([multiple],[size],[name=timeSlot]) {
+  cursor:pointer; text-overflow:ellipsis; min-width:0;
+  border-radius:11px; color:#493f57; transition:border-color .15s,box-shadow .15s;
+}
+select:not([multiple],[size],[name=timeSlot]):disabled { cursor:default; opacity:.66; }
+select:not([multiple],[size],[name=timeSlot]):enabled:hover { border-color:#9c8bb2; }
+select:not([multiple],[size],[name=timeSlot]):focus-visible {
+  outline:2px solid #9d8ab9; outline-offset:2px;
+}
+@supports (appearance:base-select) and selector(select::picker(select)) {
+  select:not([multiple],[size],[name=timeSlot]),select:not([multiple],[size],[name=timeSlot])::picker(select) {
+    appearance:base-select;
+  }
+  select:not([multiple],[size],[name=timeSlot]) {
+    display:inline-flex; align-items:center; justify-content:space-between; gap:10px;
+    padding-inline:12px; vertical-align:middle; line-height:1.5;
+  }
+  select:not([multiple],[size],[name=timeSlot])::picker-icon {
+    content:""; flex:none; width:7px; height:7px; margin:-3px 3px 0 0; color:#806d94;
+    border:solid currentColor; border-width:0 1.6px 1.6px 0; transform:rotate(45deg);
+  }
+  select:not([multiple],[size],[name=timeSlot]):open::picker-icon { transform:rotate(225deg); margin-top:3px; }
+  select:open { border-color:#9680b0; }
+  select::picker(select) {
+    box-sizing:border-box; margin-block:6px; padding:6px;
+    min-inline-size:max(anchor-size(width),144px); max-inline-size:min(92vw, max(360px,anchor-size(width)));
+    max-block-size:min(320px,45dvh); overflow:auto; overscroll-behavior:contain;
+    border:1px solid #d1c5df; border-radius:15px; background:#fff;
+    box-shadow:0 9px 26px #3925491c,0 2px 5px #3925490a;
+    scrollbar-width:thin; scrollbar-color:#c5bad3 transparent;
+  }
+  select:not([multiple],[size],[name=timeSlot]) option {
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    min-height:40px; margin:0; padding:9px 12px; box-sizing:border-box;
+    border:0; border-radius:9px; background:#fff; color:#44394e;
+    font:inherit; font-size:max(14px,1em); line-height:1.5; cursor:pointer;
+    white-space:normal; overflow-wrap:anywhere; text-align:left;
+  }
+  select:not([multiple],[size],[name=timeSlot]) option + option { margin-top:2px; }
+  select:not([multiple],[size],[name=timeSlot]) option:is(:hover,:focus-visible) {
+    background:#f6f3fa; color:#4c385e;
+  }
+  select:not([multiple],[size],[name=timeSlot]) option:checked {
+    background:#eee8f6; color:#57416e; font-weight:550;
+  }
+  select:not([multiple],[size],[name=timeSlot]) option:focus-visible { outline:2px solid #a897be; outline-offset:-2px; }
+  select:not([multiple],[size],[name=timeSlot]) option:disabled { color:#a69cae; cursor:default; }
+  select option::checkmark {
+    content:""; order:1; flex:none; width:6px; height:11px; margin:-3px 3px 0 0;
+    border:solid #70548d; border-width:0 2px 2px 0; transform:rotate(45deg);
+  }
+  @media(max-width:899px),(pointer:coarse) {
+    select:not([multiple],[size],[name=timeSlot]) option { min-height:44px; font-size:15px; }
+  }
+}
+</style>
+<script>
+// Older engines lack styleable select pickers. Keep the original form control and change events.
+(() => {
+  if (CSS.supports('appearance:base-select') && CSS.supports('selector(select::picker(select))')) return;
+  const selector='select:not([multiple],[size],[name=timeSlot]):enabled';
+  const list=document.createElement('div');
+  list.id='choiceList';
+  list.setAttribute('role','listbox');
+  let field,items,index;
+  function close(){
+    if(!field)return;
+    observer.disconnect();
+    for(const attr of ['aria-controls','aria-expanded','aria-activedescendant'])field.removeAttribute(attr);
+    list.remove();
+    field=null;items=null;
+  }
+  function highlight(i){
+    if(!items[i])return;
+    list.children[index]?.removeAttribute('data-current');
+    index=i;
+    const row=list.children[i];
+    row.setAttribute('data-current','');
+    field.setAttribute('aria-activedescendant',row.id);
+    if(row.offsetTop<list.scrollTop)list.scrollTop=row.offsetTop-6;
+    else if(row.offsetTop+row.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=row.offsetTop+row.offsetHeight-list.clientHeight+6;
+  }
+  function choose(i){
+    if(!field)return;
+    const control=field,option=items[i];
+    close();
+    if(!option || !control.contains(option) || option.selected)return;
+    option.selected=true;
+    for(const name of ['input','change'])control.dispatchEvent(new Event(name,{bubbles:true}));
+  }
+  function open(control){
+    close();
+    const options=Array.from(control.options).filter(o=>!o.matches(':disabled,[hidden]'));
+    if(!options.length)return;
+    control.focus({preventScroll:true});
+    field=control;items=options;
+    const label=field.getAttribute('aria-label')||field.labels?.[0]?.firstChild?.textContent||'请选择';
+    list.setAttribute('aria-label',label);
+    list.replaceChildren(...items.map((option,i)=>{
+      const row=document.createElement('div');
+      row.textContent=option.label;
+      row.id='choiceRow'+i;
+      row.setAttribute('role','option');
+      row.setAttribute('aria-selected',String(option.selected));
+      row.onclick=()=>choose(i);
+      return row;
+    }));
+    field.setAttribute('aria-expanded','true');
+    field.setAttribute('aria-controls',list.id);
+    (field.closest('dialog,.modal')||document.body).append(list);
+    const r=field.getBoundingClientRect(),w=document.documentElement.clientWidth,h=innerHeight;
+    const width=Math.min(w-24,Math.max(r.width,172));
+    list.style.width=width+'px';
+    list.style.left=Math.max(12,Math.min(r.left,w-12-width))+'px';
+    const below=h-r.bottom-18,above=r.top-18;
+    const up=below<Math.min(320,items.length*46+14)&&above>below;
+    list.style.maxHeight=Math.min(320,up?above:below)+'px';
+    list.style.top=(up?r.top-6-list.offsetHeight:r.bottom+6)+'px';
+    highlight(Math.max(0,items.findIndex(o=>o.selected)));
+    observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','disabled','class']});
+  }
+  document.addEventListener('pointerdown',event=>{
+    if(field&&!list.contains(event.target)&&event.target!==field)close();
+  },true);
+  document.addEventListener('mousedown',event=>{
+    if(event.target.matches(selector)||list.contains(event.target))event.preventDefault();
+  },true);
+  document.addEventListener('click',event=>{
+    if(!event.target.matches(selector))return;
+    event.preventDefault();
+    if(event.target===field)close();else open(event.target);
+  },true);
+  window.addEventListener('keydown',event=>{
+    if(!field){
+      if(event.target.matches?.(selector)&&['Enter',' ','ArrowDown','ArrowUp'].includes(event.key)){
+        event.preventDefault();event.stopPropagation();open(event.target);
+      }
+      return;
+    }
+    if(event.key==='Tab'||event.ctrlKey||event.metaKey||event.altKey){close();return;}
+    event.preventDefault();event.stopPropagation();
+    if(event.key==='Escape')close();
+    else if(event.key==='Enter'||event.key===' ')choose(index);
+    else if(event.key==='ArrowDown')highlight(index+1);
+    else if(event.key==='ArrowUp')highlight(index-1);
+    else if(event.key==='Home')highlight(0);
+    else if(event.key==='End')highlight(items.length-1);
+    else if(event.key.length===1)highlight(items.findIndex(o=>o.label.toLowerCase().startsWith(event.key.toLowerCase())));
+  },true);
+  document.addEventListener('focusin',e=>{if(field&&field!==e.target&&!list.contains(e.target))close();},true);
+  document.addEventListener('scroll',e=>{if(field&&e.target!==list)close();},true);
+  window.addEventListener('resize',close);
+  window.addEventListener('blur',close);
+  const observer=new MutationObserver(()=>{
+    if(field&&(!field.isConnected||!field.getClientRects().length||field.disabled||!field.contains(items[0])))close();
+  });
+})();
+</script>
 </head>
 <body class="customer-loading">
   <section id="bookingLinkState" role="status" hidden><h1>正在核对预约场次…</h1><p></p></section>
