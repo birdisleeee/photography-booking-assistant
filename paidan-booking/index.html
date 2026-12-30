@@ -1133,6 +1133,14 @@ function bookingLinkStatus(title,message){
 }
 </script>
 <style>
+/* Keep the native viewport scrollbar outside the preview card. */
+html.event-preview { --preview-gap:8px; background:#f7f4fa; }
+.event-preview body { padding:1px calc(var(--preview-gap) + 1px) 1px 1px; background:transparent; }
+.event-preview body::after {
+  content:""; position:fixed; inset:0 var(--preview-gap) 0 0; z-index:1000;
+  pointer-events:none; border:1px solid #e2dbe8; border-radius:17px;
+  box-shadow:0 0 0 18px #f7f4fa;
+}
 @media (forced-colors: none) {
   ::-webkit-scrollbar { width:6px; height:6px; }
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
