@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-admin-loading>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -466,6 +466,40 @@ body.ui-locked { overflow:hidden; }
 
 #eventBuilder { z-index:140; }
 .event-builder { width:min(1180px,94vw); max-width:1180px; max-height:92dvh; padding:24px; background:#f7f4fa; display:flex; flex-direction:column; overflow:hidden; }
+/* Cover only the first load. Leave the dashboard laid out for chart sizing. */
+html[data-admin-loading] body { overflow:hidden; background:#fff; }
+html[data-admin-loading] body>:not(#adminLoading) { visibility:hidden; }
+#adminLoading { display:none; }
+html[data-admin-loading] #adminLoading {
+  position:fixed; inset:0; display:grid; place-items:center; background:#fff; z-index:3000;
+}
+.admin-loading-card {
+  display:flex; align-items:center; justify-content:center; gap:12px; padding:19px 29px;
+  border:1px solid var(--panel-edge); border-radius:16px; box-shadow:0 5px 20px #45325512;
+  color:#443a50; background:#f9f7fc; font-size:15px; line-height:1.6; font-weight:500;
+}
+.admin-loading-card::before {
+  content:""; width:17px; height:17px; border-radius:50%; border:2px solid #dcd3e7;
+  border-top-color:#705889; animation:admin-wait .85s linear infinite;
+}
+@keyframes admin-wait { to { transform:rotate(1turn); } }
+@media(prefers-reduced-motion:reduce){ .admin-loading-card::before { animation:none; } }
+.admin-loading-card.failed { flex-direction:column; }
+.admin-loading-card.failed::before { display:none; }
+.admin-loading-card button { border:0; background:#29252f; color:#fff; padding:8px 20px; border-radius:10px; font:inherit; cursor:pointer; }
+.builder-intro { min-width:0; flex:1; }
+.builder-title-line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 10px; margin:0 0 6px; }
+.builder-title-line #eventBuilderTitle { margin:0; }
+#reuseEventInfo {
+  display:inline-flex; align-items:center; gap:6px; flex-shrink:0; padding:7px 12px;
+  background:white; color:#554468; border:1px solid #c9bdd6; border-radius:10px;
+  font:inherit; font-size:13px; cursor:pointer;
+}
+#reuseEventInfo:hover { background:#eee8f7; }
+#reuseEventInfo[hidden],#eventBuilder.confirming #reuseEventInfo { display:none; }
+#reuseEventInfo svg { width:15px; height:15px; }
+.builder-settings :is(input,textarea)::placeholder { color:#958e9e; opacity:1; }
+@media(max-width:899px){#reuseEventInfo { min-height:40px; padding:6px 10px; }}
 .builder-head { position:relative; display:flex; justify-content:space-between; gap:12px; }
 .builder-head h4 { font-size:18px; line-height:1.5; margin:0 0 5px; }
 .builder-head p { font-size:12px; margin-bottom:16px; }
@@ -691,6 +725,10 @@ body.admin-home #pageMain,body.admin-home #pageOrders{display:none!important}
 </style>
 </head>
 <body class="admin-home">
+<div id="adminLoading"><div class="admin-loading-card">
+  <span role="status" aria-live="polite">加载中…</span>
+  <button type="button" hidden>重新加载</button>
+</div></div>
 <header class="admin-topbar">
   <button type="button" class="menu-button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="eventBar">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -1965,9 +2003,35 @@ function openEventBuilder(editing){
   const expectedPrice=DATA?.config?.price??editing?.price??0;
   const original=editing?savedEventDraft(editing,expectedPrice):null;
   const unscheduled=editing?.status==='archived'&&!editing.slots?.length;
-  let draft={name:'',isoDates:[''],start:'',end:'',duration:'',price:'',subtitle:'',location:'',equipment:'',lighting:'',late:'',extra:'',remarkHint:'',photographer:'',phone:'',wechat:'',alipay:'',paymentNote:''};
+  const examples={
+    subtitle:'例如，填写预约信息，提交后自动登记',location:'例如，场内主舞台旁',
+    equipment:'例如，微单相机、35mm 定焦镜头',lighting:'例如，两盏常亮灯',
+    late:'例如，迟到不顺延，可根据剩余时段重新预约',extra:'例如，集合方式、双人拍摄说明',
+    remarkHint:'例如，双人拍摄或自带道具请提前备注',
+    photographer:'填写摄影师的 CN',phone:'填写联系电话',wechat:'填写微信号',
+    alipay:'填写支付宝账号',paymentNote:'例如，转账时请备注 CN、日期和时段'
+  };
+  const fields=Object.keys(examples);
+  const rateKeys=['sessionFee','base','duo','extraPerson','basic','fine','defaultBasic','defaultFine'];
+  const last=EVENTS.find(e=>e.status==='active'&&!e.imported)||EVENTS.find(e=>!e.imported&&(e.publicConfig||e.rates||e.slots?.length));
+  const previous=last&&DATA?.event?.id===last.id?DATA.event:last;
+  let draft={name:'',isoDates:[''],start:'',end:'',duration:'',price:'',fixedCounts:false};
   if(editing)draft={...original};
-  else try{draft={...draft,...JSON.parse(localStorage.getItem(eventDraftKey)||'{}')};}catch{}
+  else try{
+    const saved=JSON.parse(localStorage.getItem(eventDraftKey)||'null');
+    if(saved&&Array.isArray(saved.isoDates)){
+      // Older drafts could include preset text and zero prices before any input.
+      if(!saved.manualCopy){
+        if(saved.start&&saved.end){
+          for(const key of fields)if(saved[key]&&EVENTS.some(e=>e.publicConfig?.[key]===saved[key]))delete saved[key];
+        }
+        if(saved.fixedCounts===false&&rateKeys.every(k=>!Number(saved[k]))){
+          for(const key of rateKeys)delete saved[key];
+        }
+      }
+      draft=saved;
+    }
+  }catch{}
   if(draft.fixedCounts===undefined){
     // Preserve old prices once, including locally saved drafts from the previous editor.
     const legacy=draft.billing==='group'?{base:draft.base,duo:draft.duo,extraPerson:draft.extraPerson,
@@ -1980,7 +2044,7 @@ function openEventBuilder(editing){
   const expectedActiveId=EVENTS.find(e=>e.status==='active')?.id||null;
   let requestId=crypto.randomUUID(),pending=false;
   let modal=$('eventBuilder');if(!modal){modal=document.createElement('div');modal.id='eventBuilder';modal.className='modal';document.body.appendChild(modal);}
-  modal.innerHTML='<div class="modal-mask"></div><section class="modal-content event-builder" role="dialog" aria-modal="true" aria-labelledby="eventBuilderTitle"><div class="builder-head"><div class="builder-intro"><h4 id="eventBuilderTitle">新开一届</h4><p>设置本届预约内容，确认后同步客人页面。</p></div><h4 class="builder-preview-title" id="builderPreviewTitle">客人页面实时预览</h4><button type="button" class="builder-close" aria-label="关闭并保留草稿">×</button></div><div class="builder-tabs"><button type="button" class="on" data-pane="settings">填写设置</button><button type="button" data-pane="preview">客人预览</button></div><div class="builder-layout"><form id="eventSettings" class="builder-settings"><section class="builder-section"><h5>漫展与排期</h5><label>漫展名称<input name="name" maxlength="40" placeholder="例如：27春典" required></label><div class="builder-label">拍摄日期</div><div id="builderDates"></div><button type="button" id="builderAddDate" class="builder-secondary">＋ 添加一天</button><label>每单时长（分钟）<input name="duration" type="number" min="5" max="240" step="5" required></label></section><section class="builder-section"><h5>收费设置</h5><div class="two-fields"><label>每单基础费（元）<input name="sessionFee" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label><label>单人价（元）<input name="base" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label></div><div class="two-fields"><label>双人总价（元）<input name="duo" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label><label>每多一人（元）<input name="extraPerson" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label></div><p class="group-tip">基础费每单加收一次，不另收就填 0。第三人起在双人总价上加收。</p><div class="retouch-rates"><div class="two-fields"><label>普修单价（元 / 张）<input name="basic" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label><label>默认普修（张）<input name="defaultBasic" type="number" min="0" inputmode="numeric" max="9999" step="1" placeholder="0"></label></div><div class="two-fields"><label>精修单价（元 / 张）<input name="fine" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label><label>默认精修（张）<input name="defaultFine" type="number" min="0" inputmode="numeric" max="9999" step="1" placeholder="0"></label></div><label class="rate-switch"><input type="checkbox" id="fixedCounts">固定修图张数</label><p class="group-tip">张数按整单计算。勾选后，客人只能调整拍摄人数。</p></div></section><section class="builder-section"><h5>客人看到的内容</h5><label>页面说明<input name="subtitle" maxlength="150"></label><label>拍摄地点<input name="location" maxlength="150"></label><label>拍摄设备<input name="equipment" maxlength="150"></label><label>灯光设备<input name="lighting" maxlength="150"></label><label>迟到说明<textarea name="late" maxlength="1000"></textarea></label><label>补充须知<textarea name="extra" maxlength="1000" placeholder="例如集合方式、双人拍摄说明"></textarea></label><label>客人填写备注时的提示<textarea name="remarkHint" maxlength="200"></textarea></label></section><section class="builder-section"><h5>提交后的联系与付款信息</h5><label>摄影 CN<input name="photographer" maxlength="40"></label><label>联系电话<input name="phone" type="tel" maxlength="30"></label><label>微信号<input name="wechat" maxlength="80"></label><label>支付宝<input name="alipay" maxlength="80"></label><label>付款说明<textarea name="paymentNote" maxlength="1000"></textarea></label></section><section class="builder-section"><h5>接单条</h5><p class="poster-hint">可上传 4 张宣传图，按顺序展示在预约页末尾。客人可点开看大图。图片不存入草稿，确认后上传。</p><div id="posterGrid" class="poster-grid"></div><input type="file" id="posterFiles" accept="image/jpeg,image/png,image/webp" multiple hidden><button type="button" class="builder-secondary" id="addPosters">＋ 上传接单图</button><p id="posterNotice" role="alert"></p></section></form><div class="builder-preview"><iframe id="eventPreview" title="本届客人预约页面预览" src="/?event-preview=1"></iframe></div></div><div id="builderConfirm" hidden></div><p id="builderError" role="alert"></p><div class="builder-footer"><span id="builderDraftStatus">草稿仅保存在本机</span><button type="button" id="builderNext" class="primary">预览并确认</button></div></section>';
+  modal.innerHTML='<div class="modal-mask"></div><section class="modal-content event-builder" role="dialog" aria-modal="true" aria-labelledby="eventBuilderTitle"><div class="builder-head"><div class="builder-intro"><div class="builder-title-line"><h4 id="eventBuilderTitle">新开一届</h4><button id="reuseEventInfo" type="button" hidden title="复用上一届的时段、收费、须知和联系方式，保留已填写的内容"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg><span>复用上次信息</span></button></div><p>设置本届预约内容，确认后同步客人页面。</p></div><h4 class="builder-preview-title" id="builderPreviewTitle">客人页面实时预览</h4><button type="button" class="builder-close" aria-label="关闭并保留草稿">×</button></div><div class="builder-tabs"><button type="button" class="on" data-pane="settings">填写设置</button><button type="button" data-pane="preview">客人预览</button></div><div class="builder-layout"><form id="eventSettings" class="builder-settings"><section class="builder-section"><h5>漫展与排期</h5><label>漫展名称<input name="name" maxlength="40" placeholder="例如：27春典" required></label><div class="builder-label">拍摄日期</div><div id="builderDates"></div><button type="button" id="builderAddDate" class="builder-secondary">＋ 添加一天</button><label>每单时长（分钟）<input name="duration" type="number" min="5" max="240" step="5" required></label></section><section class="builder-section"><h5>收费设置</h5><div class="two-fields"><label>每单基础费（元）<input name="sessionFee" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label><label>单人价（元）<input name="base" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label></div><div class="two-fields"><label>双人总价（元）<input name="duo" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label><label>每多一人（元）<input name="extraPerson" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label></div><p class="group-tip">基础费每单加收一次，不另收就填 0。第三人起在双人总价上加收。</p><div class="retouch-rates"><div class="two-fields"><label>普修单价（元 / 张）<input name="basic" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label><label>默认普修（张）<input name="defaultBasic" type="number" min="0" inputmode="numeric" max="9999" step="1" placeholder="0"></label></div><div class="two-fields"><label>精修单价（元 / 张）<input name="fine" type="number" min="0" inputmode="decimal" max="1000000" step="0.01" placeholder="0"></label><label>默认精修（张）<input name="defaultFine" type="number" min="0" inputmode="numeric" max="9999" step="1" placeholder="0"></label></div><label class="rate-switch"><input type="checkbox" id="fixedCounts">固定修图张数</label><p class="group-tip">张数按整单计算。勾选后，客人只能调整拍摄人数。</p></div></section><section class="builder-section"><h5>客人看到的内容</h5><label>页面说明<input name="subtitle" maxlength="150"></label><label>拍摄地点<input name="location" maxlength="150"></label><label>拍摄设备<input name="equipment" maxlength="150"></label><label>灯光设备<input name="lighting" maxlength="150"></label><label>迟到说明<textarea name="late" maxlength="1000"></textarea></label><label>补充须知<textarea name="extra" maxlength="1000" placeholder="例如集合方式、双人拍摄说明"></textarea></label><label>客人填写备注时的提示<textarea name="remarkHint" maxlength="200"></textarea></label></section><section class="builder-section"><h5>提交后的联系与付款信息</h5><label>摄影 CN<input name="photographer" maxlength="40"></label><label>联系电话<input name="phone" type="tel" maxlength="30"></label><label>微信号<input name="wechat" maxlength="80"></label><label>支付宝<input name="alipay" maxlength="80"></label><label>付款说明<textarea name="paymentNote" maxlength="1000"></textarea></label></section><section class="builder-section"><h5>接单条图例</h5><p class="poster-hint">最多上传 4 张宣传图，按顺序展示在拍摄须知末尾。客人可点开看大图。图片不存入草稿，确认后上传。</p><div id="posterGrid" class="poster-grid"></div><input type="file" id="posterFiles" accept="image/jpeg,image/png,image/webp" multiple hidden><button type="button" class="builder-secondary" id="addPosters">＋ 上传接单图</button><p id="posterNotice" role="alert"></p></section></form><div class="builder-preview"><iframe id="eventPreview" title="本届客人预约页面预览" src="/?event-preview=1"></iframe></div></div><div id="builderConfirm" hidden></div><p id="builderError" role="alert"></p><div class="builder-footer"><span id="builderDraftStatus">草稿仅保存在本机</span><button type="button" id="builderNext" class="primary">预览并确认</button></div></section>';
   const form=$('eventSettings'),frame=$('eventPreview');
   if(editing){
     $('eventBuilderTitle').textContent='修改本届订单情况';
@@ -1989,12 +2053,43 @@ function openEventBuilder(editing){
     $('builderDraftStatus').textContent='确认保存后生效';
     if(unscheduled)form.elements.duration.required=false;
   }
-  const persist=()=>{if(editing)return;try{localStorage.setItem(eventDraftKey,JSON.stringify(draft));$('builderDraftStatus').textContent='草稿已保存到本机';}catch{$('builderDraftStatus').textContent='草稿暂存于当前窗口';}};
+  const persist=()=>{if(editing)return;try{localStorage.setItem(eventDraftKey,JSON.stringify({...draft,manualCopy:true}));$('builderDraftStatus').textContent='草稿已保存到本机';}catch{$('builderDraftStatus').textContent='草稿暂存于当前窗口';}};
   const close=()=>{if(pending||picking)return;releasePosters();persist();modal.classList.remove('show');};
   modal.querySelector('.modal-mask').onclick=close;modal.querySelector('.builder-close').onclick=close;
   form.onsubmit=e=>e.preventDefault();
   for(const input of form.querySelectorAll('[name]'))input.value=draft[input.name]??'';
   $('fixedCounts').checked=draft.fixedCounts;
+  if(!editing){
+    for(const key of fields)form.elements[key].placeholder=examples[key];
+    form.elements.duration.placeholder='例如，30';
+    const reuse=$('reuseEventInfo');
+    let reuseTimer;
+    reuse.hidden=!previous;
+    reuse.onclick=()=>{
+      if(!previous)return;
+      const saved=savedEventDraft(previous,previous.price);
+      const rates=bookingRates(previous);
+      for(const key of [...fields,'duration',...rateKeys]){
+        const input=form.elements[key];
+        if(input.value.trim()==='')input.value=rates[key]??saved[key]??'';
+      }
+      if(!draft.lockTouched)$('fixedCounts').checked=rates.fixedCounts;
+      form.querySelectorAll('.shoot-day').forEach((row,i)=>{
+        const day=saved.days[i]||saved.days[0];
+        if(!day)return;
+        for(const k of ['start','end']){
+          const input=row.querySelector('[data-'+k+']');
+          if(!input.value)input.value=day[k];
+        }
+      });
+      collect();
+      reuse.querySelector('span').textContent='已复用';
+      $('builderDraftStatus').textContent='已复用「'+previous.name+'」，请核对后发布';
+      clearTimeout(reuseTimer);
+      reuseTimer=setTimeout(()=>{reuse.querySelector('span').textContent='复用上次信息';},2000);
+    };
+    $('fixedCounts').oninput=()=>{draft.lockTouched=true;};
+  }
   function collect(){
     draft.fixedCounts=$('fixedCounts').checked;
     for(const input of form.querySelectorAll('[name]'))draft[input.name]=input.value;
@@ -2042,7 +2137,7 @@ function openEventBuilder(editing){
       defaultFine:Number(draft.defaultFine),fixedCounts:draft.fixedCounts};
     // Existing records without a price snapshot still use the original event price.
     const price=editing?expectedPrice:(Math.round(rates.sessionFee*100)+Math.round(rates.base*100))/100;
-    return {name:draft.name.trim()||'新一届漫展',year:Number(days[0]?.iso.slice(0,4)),dates,slots,shootDates,daySlots:slots.length?daySlots:null,rates,posters:posters.map(p=>p.value),price,publicConfig:Object.fromEntries(['subtitle','location','equipment','lighting','late','extra','remarkHint','photographer','phone','wechat','alipay','paymentNote'].map(k=>[k,draft[k]||'']))};
+    return {name:draft.name.trim()||'新一届漫展',year:Number(days[0]?.iso.slice(0,4)),dates,slots,shootDates,daySlots:slots.length?daySlots:null,rates,posters:posters.map(p=>p.value),price,publicConfig:Object.fromEntries(fields.map(k=>[k,draft[k]||'']))};
   }
   function sendPreview(){
     const event=eventValue();
@@ -2126,7 +2221,7 @@ function openEventBuilder(editing){
     const priceRows=row('每单基础费','¥'+r.sessionFee)+row('单人价','¥'+r.base)+row('双人总价','¥'+r.duo)+row('第三人起每人','+¥'+r.extraPerson)+
       row('普修','¥'+r.basic+' / 张 · 默认 '+r.defaultBasic+' 张')+row('精修','¥'+r.fine+' / 张 · 默认 '+r.defaultFine+' 张')+
       row('修图张数',r.fixedCounts?'固定':'客人可调整')+
-      (posters.length?row('接单条',posters.length+' 张'):'');
+      (posters.length?row('接单条图例',posters.length+' 张'):'');
     modal.classList.add('confirming');$('builderConfirm').hidden=false;
     if(editing){
       const summary=editing.status==='archived'?'本届保持归档，不会重新开放预约。':'修改将同步到本届客人预约页，原预约链接继续有效。';
@@ -2268,6 +2363,7 @@ async function refreshAdminOverview(){
   const list=await scopedDesktopApi('/admin/api/events');if(!list.ok||!Array.isArray(list.events))throw Error('届次读取失败，请重试');EVENTS=list.events;renderEventBar();const events=[...EVENTS],datasets=await Promise.all(events.map(event=>scopedDesktopApi('/admin/api/orders',{},event.id).then(data=>{if(!data.ok||data.event?.id!==event.id)throw Error('部分届次读取失败，请重试');return data;})));
   overviewData=overviewSummary(datasets);datasets.forEach(data=>rememberOrders(data.event.id,data.orders||[],false));
   if(!ADMIN_HOME)return;renderAdminOverview();renderYearNavigation();syncOverviewChrome();$('overviewStatus').setAttribute('role','status');$('overviewStatus').textContent='已更新 · '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai'});
+  return true;
  }catch(error){if(ADMIN_HOME){$('overviewStatus').textContent='统计更新失败，'+(overviewData?'保留上次结果。':'请稍后重试。');$('overviewStatus').setAttribute('role','alert');}}finally{overviewLoading=null;}})();return overviewLoading;
 }
 function hideOverviewTooltip(){
@@ -2321,7 +2417,23 @@ $('overviewRefresh').onclick=()=>refreshAdminOverview();$('overviewYear').onchan
 document.querySelectorAll('[data-overview-metric]').forEach(button=>button.onclick=()=>{overviewChartMetric=button.dataset.overviewMetric;if(overviewData)overviewChart(overviewData);});
 matchMedia('(max-width:899px)').addEventListener('change',()=>{if(overviewData)overviewChart(overviewData);});
 
-(async()=>{await loadEvents();await refresh();})();
+async function startAdminScreen(load){
+  const root=document.documentElement,card=$('adminLoading').firstElementChild;
+  function failed(){
+    card.classList.add('failed');
+    card.querySelector('[role=status]').textContent='暂时无法加载排单';
+    card.querySelector('button').hidden=false;
+  }
+  card.querySelector('button').onclick=()=>location.reload();
+  const timeout=setTimeout(failed,20000);
+  try{
+    if(await load())root.removeAttribute('data-admin-loading');
+    else failed();
+  }catch{failed();}
+  finally{clearTimeout(timeout);}
+}
+// The overview already fetches the event list.
+startAdminScreen(refresh);
 setInterval(refresh, 30000);
 setInterval(() => { if (!ADMIN_HOME&&DATA) renderHero(activeOrders()); }, 30000);
 </script>

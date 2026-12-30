@@ -874,7 +874,8 @@
 #peopleTariff span { font-size:12px; color:#6e607c; border-radius:8px; background:#f1ecf8; padding:7px 10px; }
 #peopleTariff .selected { background:#e4d9f3; color:#4c365f; }
 #photoTotal { font-size:19px; }
-#posterGallery { grid-column:1/-1; margin-top:26px; }
+.booking-notice > .row { border-bottom:none; }
+#posterGallery { margin-top:6px; padding:18px 0 4px; border-top:1px solid var(--line); }
 #posterGallery h3 { font-size:16px; margin:0 0 14px; }
 #posterList { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:12px; }
 #posterList button { display:block; border:0; background:#f8f6fa; border-radius:13px; overflow:hidden; cursor:zoom-in; padding:0; }
@@ -1248,10 +1249,10 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
           <p class="notice"></p>
           <span class="error-msg">请勾选知晓事项</span>
         </div>
+        <section id="posterGallery" hidden><h3>接单条图例</h3><div id="posterList"></div></section>
       </div>
 
       <button type="submit" class="submit-btn" id="submitBtn">提交预约</button>
-      <section id="posterGallery" hidden><h3>摄影师接单条</h3><div id="posterList"></div></section>
     </form>
 
     <div class="success-card" id="successCard">
