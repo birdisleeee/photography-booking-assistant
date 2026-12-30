@@ -267,9 +267,10 @@
   .year-button { border:0; background:transparent; color:#6d647a; width:100%; min-height:43px; border-radius:24px; padding:10px 12px; display:flex; align-items:center; gap:10px; font-family:inherit; font-size:13px; cursor:pointer; }
   .year-button.on { color:white; background:#29262e; }
   .year-button > span:not(.year-toggle) { flex:1; text-align:left; }
-  .year-toggle { font-size:18px; }
+  .year-toggle { display:grid; place-items:center; margin-left:auto; }
+  .year-toggle .ui-icon { stroke-width:2; }
+  .year-button[aria-expanded=true] .year-toggle { transform:rotate(90deg); }
   .year-children { border-left:1px solid #cfc6da; margin:8px 0 0 13px; padding-left:10px; }
-  .year-children[hidden] { display:none; }
   .year-children .event-chip { margin-block:5px; padding:10px; min-height:42px; }
   .year-children .ev-ico { width:18px; }
   .year-children .ev-name { font-size:12px; }
@@ -545,7 +546,7 @@ html[data-admin-loading] #adminLoading {
 .builder-section .shoot-day { position:relative; background:#faf8fc; padding-top:18px; margin:15px 0; }
 .builder-date input { width:100%; margin-top:0; }
 .builder-settings .builder-date button,.poster-thumb button { display:grid; place-items:center; position:absolute; top:-10px; right:3px; margin:0; width:26px; height:26px; padding:0; border-radius:50%; background:#d64755; border:2px solid white; box-shadow:0 1px 4px #90283522; cursor:pointer; color:white; font-size:0; }
-.builder-date button:before,.poster-thumb button:before { content:""; display:block; width:11px; height:2px; border-radius:4px; background:currentColor; }
+.builder-date button:before,.poster-thumb button:before { content:""; position:absolute; inset:0; margin:auto; width:11px; height:2px; border-radius:4px; background:currentColor; }
 .builder-date button:hover,.poster-thumb button:hover { background:#b63043; }
 .builder-date button:disabled { visibility:hidden; }
 .builder-settings .retouch-rates { border-top:1px solid #ebe6f1; padding-top:16px; }
@@ -800,6 +801,101 @@ select:not([multiple],[size],[name=timeSlot]):focus-visible {
 #desktopStatus { width:auto; min-width:115px; max-width:45%; }
 #overviewYear { background:#f7f5fa; color:#655775; }
 #watchChannel,#batchPaymentStatus,#paymentStatus { width:100%; }
+</style>
+<style id="booking-motion">
+:root {
+  --motion-ease:cubic-bezier(.22,1,.36,1);
+  --motion-fast:170ms;
+  --motion-page:250ms;
+  --surface-feedback:background-color var(--motion-fast) ease, color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+@keyframes booking-enter { from { opacity:0; translate:0 7px; } }
+@keyframes booking-fade { from { opacity:0; } }
+@keyframes booking-pop { from { opacity:0; translate:0 10px; scale:.975; } }
+@media (prefers-reduced-motion:no-preference) {
+  :is(button,.btn,[role=button],.event-chip,.editable-row,.radio-group label,.select-option,
+      .checkmark,.settings-toggle span,.formats label,:where(#choiceList) [role=option]):not(.drawer-backdrop) {
+    transition:var(--surface-feedback), translate var(--motion-fast) var(--motion-ease),
+      transform var(--motion-fast) var(--motion-ease), opacity var(--motion-fast) ease;
+  }
+  :is(button:enabled,.btn:not(:disabled),[role=button],.event-chip,.radio-group label,
+      .select-option:not(.disabled)):not(.drawer-backdrop,[aria-disabled=true]):active { translate:0 1px; }
+  input:not([type=checkbox],[type=radio]),textarea,select,.row { transition:var(--surface-feedback); }
+  select::picker-icon { transition:transform var(--motion-fast) var(--motion-ease),margin var(--motion-fast) ease; }
+  select::picker(select) { animation:booking-enter var(--motion-fast) var(--motion-ease); }
+  #choiceList { animation:booking-enter var(--motion-fast) var(--motion-ease); }
+  dialog[open] { animation:booking-pop var(--motion-page) var(--motion-ease); }
+  dialog[open]::backdrop { animation:booking-fade var(--motion-fast) ease; }
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  :is(button.desktop-stat,.stat.clickable,.overview-event,.desktop-button,.btn,.submit-btn,
+    .pay-btn,.price-settings,.event-chip.new):not(:active,:disabled):hover { translate:0 -1px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
+  dialog::backdrop { animation:none!important; }
+}
+</style>
+<style id="booking-panels">
+/* Let the content determine its expanded height, even when times or events change. */
+.booking-fold { display:grid; grid-template-rows:1fr; }
+.booking-fold > .fold-content { min-height:0; min-width:0; overflow:hidden; }
+.booking-fold:not([inert]) > .fold-content { overflow:clip; overflow-clip-margin:4px; }
+.booking-fold[inert] { grid-template-rows:0fr; opacity:0; visibility:hidden; }
+@media (prefers-reduced-motion:no-preference) {
+  .booking-fold {
+    transition:grid-template-rows 270ms var(--motion-ease),opacity var(--motion-fast) ease,visibility 270ms;
+  }
+  .booking-fold[inert] { transition-duration:220ms,140ms,220ms; }
+  .modal > .modal-content { animation:booking-pop var(--motion-page) var(--motion-ease); }
+  .modal-mask { animation:booking-fade var(--motion-fast) ease; }
+  @supports (transition-behavior:allow-discrete) {
+    .modal,.drawer-backdrop {
+      opacity:0; pointer-events:none;
+      transition:opacity var(--motion-fast) ease,display var(--motion-fast) allow-discrete,visibility var(--motion-fast);
+    }
+    .modal:not(.show) { visibility:hidden; }
+    .modal.show,body.drawer-open .drawer-backdrop { opacity:1; pointer-events:auto; }
+    .modal-mask { animation:none; }
+    .modal > .modal-content {
+      animation:none; translate:0 6px; scale:.985;
+      transition:translate var(--motion-fast) ease,scale var(--motion-fast) ease;
+    }
+    .modal.show > .modal-content {
+      translate:none; scale:none;
+      transition:translate var(--motion-page) var(--motion-ease),scale var(--motion-page) var(--motion-ease);
+    }
+    @starting-style {
+      .modal.show,body.drawer-open .drawer-backdrop { opacity:0; }
+      .modal.show > .modal-content { translate:0 10px; scale:.975; }
+    }
+  }
+  @media(max-width:899px) {
+    .event-bar,.public-sidebar {
+      transition:transform var(--motion-page) var(--motion-ease),visibility var(--motion-page);
+    }
+  }
+}
+</style>
+<style id="schedule-motion">
+@media (prefers-reduced-motion:no-preference) {
+  .year-toggle,.settings-toggle span::after,.overview-event-arrow {
+    transition:transform var(--motion-page) var(--motion-ease);
+  }
+  .overview-dot { transition:fill var(--motion-fast),stroke var(--motion-fast); }
+  .overview-tooltip:not([hidden]),#bookingLinkToast,.admin-loading-card {
+    animation:booking-enter var(--motion-fast) var(--motion-ease);
+  }
+  .page.show,#builderConfirm:not([hidden]),.shoot-day.added,#slotGrid.arriving > * {
+    animation:booking-enter var(--motion-page) var(--motion-ease);
+  }
+}
+@media(hover:hover) and (pointer:fine) {
+  .year-button:not(.on):hover,.desktop-dates button:not(.on):hover { background:#f8f6fb; }
+  .overview-event:hover .overview-event-arrow { transform:translate(2px,-2px); }
+}
+@media(prefers-reduced-motion:reduce) { .appointment:hover,.overview-event:hover .overview-event-arrow { transform:none; } }
 </style>
 <script>
 // Older engines lack styleable select pickers. Keep the original form control and change events.
@@ -1591,6 +1687,7 @@ function renderTabs() {
 const desktopQuery = matchMedia('(min-width: 0px)');
 let desktopDate = '', desktopSearch = '', desktopStatus = 'all';
 const uiPaths = {
+  chevron:'<path d="m9 6 6 6-6 6"/>',
   camera:'<path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="4"/>',
   home:'<path d="m3 10 9-7 9 7v10H3Z"/><path d="M9 20v-7h6v7"/>',
   calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/>',
@@ -1675,7 +1772,7 @@ function showRecordDetail(r) {
   $('closeRecord').onclick=()=>$('detailModal').classList.remove('show');
   $('detailModal').classList.add('show');
 }
-function renderDesktopSchedule() {
+function renderDesktopSchedule(animate=false) {
   if(!DATA)return;
   const ev=currentViewEvent(), isRec=!!ev?.imported || !!DATA.records?.length;
   const items=isRec?(DATA.records||[]):activeOrders();
@@ -1683,8 +1780,20 @@ function renderDesktopSchedule() {
   if(desktopDate&&!allDays.includes(desktopDate))desktopDate='';
   if(matchMedia('(max-width:899px)').matches&&!desktopDate)desktopDate=allDays[0]||'';
   const days=desktopDate?[desktopDate]:allDays;
-  const dates=$('desktopDates'); dates.innerHTML='';
-  (matchMedia('(max-width:899px)').matches?allDays:['',...allDays]).forEach(d=>{const b=document.createElement('button');b.type='button';b.textContent=d||'全部日期';b.className=d===desktopDate?'on':'';b.setAttribute('aria-pressed',d===desktopDate);b.onclick=()=>{desktopDate=d;renderDesktopSchedule();};dates.appendChild(b);});
+  const dates=$('desktopDates'),labels=matchMedia('(max-width:899px)').matches?allDays:['',...allDays];
+  // Reuse the date buttons so changing days preserves focus and the strip's scroll position.
+  if(dates.children.length!==labels.length||labels.some((d,i)=>dates.children[i].dataset.day!==d)){
+    dates.replaceChildren(...labels.map(d=>{
+      const b=document.createElement('button');
+      b.type='button';b.dataset.day=d;b.textContent=d||'全部日期';
+      b.onclick=()=>{if(desktopDate!==d){desktopDate=d;renderDesktopSchedule(true);}};
+      return b;
+    }));
+  }
+  for(const b of dates.children){
+    const selected=b.dataset.day===desktopDate;
+    b.classList.toggle('on',selected);b.setAttribute('aria-pressed',String(selected));
+  }
   const matches=item=> {
     const state=paymentState(item,isRec).kind;
     return (!desktopSearch||[item.cn,item.character,item.remark].join(' ').toLowerCase().includes(desktopSearch.toLowerCase()))&&(desktopStatus==='all'||state===desktopStatus||(desktopStatus==='pending'&&state==='unpaid'));
@@ -1692,7 +1801,7 @@ function renderDesktopSchedule() {
   const getTime=x=>isRec?x.time:x.timeSlot;
   const times=[...new Set([...(isRec?[]:days.flatMap(d=>scheduledSlots(d,ev))),...items.filter(x=>days.includes(normalizedRecordDate(x.date))).map(getTime)])].sort((a,b)=>timeMinutes(a)-timeMinutes(b));
   const visibleTimes=times.filter(t=> (isRec||desktopSearch||desktopStatus!=='all')?items.some(x=>getTime(x)===t&&days.includes(normalizedRecordDate(x.date))&&matches(x)):true);
-  const grid=$('slotGrid');grid.innerHTML='';
+  const grid=$('slotGrid');grid.innerHTML='';grid.classList.toggle('arriving',animate===true);
   if(!visibleTimes.length){grid.innerHTML='<div class="schedule-empty" role="status">'+(desktopSearch||desktopStatus!=='all'?'没有匹配的排单记录':'暂无排单记录')+'</div>';return;}
   const schedule=document.createElement('div');schedule.className='schedule';schedule.style.setProperty('--days',days.length||1);
   schedule.appendChild(document.createElement('div'));
@@ -1719,7 +1828,7 @@ render=function(){originalRender();if(desktopQuery.matches){syncDesktopChrome();
 const originalRenderEventBar=renderEventBar;
 renderEventBar=function(){originalRenderEventBar();if(desktopQuery.matches)syncDesktopChrome();};
 $('desktopSearch').oninput=e=>{desktopSearch=e.target.value.trim();renderDesktopSchedule();};
-$('desktopStatus').onchange=e=>{desktopStatus=e.target.value;syncDesktopChrome();renderDesktopSchedule();};
+$('desktopStatus').onchange=e=>{desktopStatus=e.target.value;syncDesktopChrome();renderDesktopSchedule(true);};
 $('editEvent').onclick=()=>openEventBuilder(currentViewEvent());
 desktopQuery.addEventListener('change',()=>{renderEventBar();if(DATA)render();});
 // Escape closes only the top dialog through the focus manager.
@@ -1890,16 +1999,26 @@ function renderYearNavigation(){
     const group=document.createElement('section');group.className='year-group';
     const button=document.createElement('button');button.type='button';button.className='year-button'+(selectedYear?' on':'');button.setAttribute('aria-expanded',yearExpansion.get(year));
     const count=events.reduce((sum,e)=>sum+(newOrderIds.get(e.id)?.size||0),0);
-    button.innerHTML=uiIcon('calendar')+'<span>'+esc(year)+' 年</span>'+(count?'<b class="new-count">'+count+'</b>':'')+'<span class="year-toggle">'+(yearExpansion.get(year)?'−':'+')+'</span>';
-    button.onclick=()=>{yearExpansion.set(year,!yearExpansion.get(year));renderYearNavigation();};group.appendChild(button);
-    const children=document.createElement('div');children.className='year-children';children.hidden=!yearExpansion.get(year);
+    button.innerHTML=uiIcon('calendar')+'<span>'+esc(year)+' 年</span>'+(count?'<b class="new-count">'+count+'</b>':'')+'<span class="year-toggle" aria-hidden="true">'+uiIcon('chevron')+'</span>';
+    const fold=document.createElement('div'),clip=document.createElement('div'),children=document.createElement('div');
+    fold.className='booking-fold';fold.id='events-'+tree.childElementCount;
+    clip.className='fold-content';children.className='year-children';
+    button.setAttribute('aria-controls',fold.id);
+    fold.toggleAttribute('inert',!yearExpansion.get(year));
+    button.onclick=()=>{
+      const open=!yearExpansion.get(year);
+      yearExpansion.set(year,open);
+      button.setAttribute('aria-expanded',String(open));
+      fold.toggleAttribute('inert',!open);
+    };
+    clip.append(children);fold.append(clip);group.append(button,fold);
     events.sort((a,b)=>a.status==='active'?-1:b.status==='active'?1:(b.dates[0]||'').localeCompare(a.dates[0]||'')).forEach(ev=>{
       const chip=chips.find(c=>c.dataset.eventId===ev.id);if(!chip)return;
       const n=newOrderIds.get(ev.id)?.size||0;chip.querySelectorAll('.new-count').forEach(x=>x.remove());
       if(n)chip.insertAdjacentHTML('beforeend','<b class="new-count" title="本机尚未查看的新订单">'+n+'</b>');
       children.appendChild(chip);
     });
-    group.appendChild(children);tree.appendChild(group);
+    tree.appendChild(group);
   });
   bar.insertBefore(tree,bar.querySelector('.event-chip.new'));
   const footer=bar.querySelector('.side-footer');footer.innerHTML='<button type="button" class="price-settings" id="desktopPriceSettings">'+uiIcon('settings')+'设置</button>';$('desktopPriceSettings').onclick=openAppSettings;
@@ -2280,7 +2399,7 @@ function openEventBuilder(editing){
     const box=$('builderDates');box.replaceChildren();
     draft.days.forEach((day,i)=>{
       const item=document.createElement('div');item.className='shoot-day';
-      item.innerHTML='<div class="builder-date"><input type="date" aria-label="第 '+(i+1)+' 天日期" required><button type="button" aria-label="移除第 '+(i+1)+' 天"'+(draft.days.length===1?' disabled':'')+'>−</button></div><div class="two-fields"><label>开始时间<input type="time" data-start></label><label>结束时间<input type="time" data-end></label></div>';
+      item.innerHTML='<div class="builder-date"><input type="date" aria-label="第 '+(i+1)+' 天日期" required><button type="button" aria-label="移除第 '+(i+1)+' 天"'+(draft.days.length===1?' disabled':'')+'></button></div><div class="two-fields"><label>开始时间<input type="time" data-start></label><label>结束时间<input type="time" data-end></label></div>';
       item.querySelector('[type=date]').value=day.iso;
       for(const k of ['start','end']){
         const el=item.querySelector('[data-'+k+']');
@@ -2361,7 +2480,9 @@ function openEventBuilder(editing){
     collect();if(draft.days.length>=14)return;
     const {start,end}=draft.days.at(-1);
     draft.days.push({iso:'',start,end});dates();collect();
-    $('builderDates').lastElementChild.querySelector('input').focus();
+    const added=$('builderDates').lastElementChild;
+    added.classList.add('added');
+    added.querySelector('input').focus();
   };
   const tabs=modal.querySelectorAll('.builder-tabs button');
   function selectPane(pane){

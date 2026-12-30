@@ -84,3 +84,23 @@ test('shared dashboard, payment, editor, guest form and picker behaviour stay in
   assert.match(index,/我已知晓拍摄须知[^]*id="posterGallery" hidden><h3>接单条图例<\/h3>[^]*id="submitBtn"/);
  }
 });
+
+test('shared motion, year arrows and centered removal controls stay consistent',()=>{
+ const portal=fs.readFileSync(path.join(__dirname,'..','public-service','app.html'),'utf8').replace(/\r\n/g,'\n');
+ const style=(html,id)=>section(html,'<style id="'+id+'">','</style>');
+ const theme=style(portal,'booking-motion');
+ assert.match(theme,/prefers-reduced-motion:reduce/);
+ for(const {admin,index} of pages){
+  for(const html of [admin,index]){
+   assert.equal(style(html,'booking-motion'),theme);
+   assert.equal(style(html,'booking-panels'),style(pages[0].admin,'booking-panels'));
+  }
+  const year=section(admin,'function renderYearNavigation()', '    events.sort(');
+  assert.match(year,/uiIcon\('chevron'\)/);
+  assert.match(year,/aria-expanded/);
+  assert.doesNotMatch(year,/onclick=[^;]+;renderYearNavigation\(/);
+  assert.match(admin,/\.builder-date button:before,[^{]+\{[^}]*position:absolute; inset:0; margin:auto;/);
+  assert.doesNotMatch(admin,/aria-label="移除第 [^\n]+>−<\/button>/);
+  assert.match(index,/slotPanel.toggleAttribute\('inert',!open\)/);
+ }
+});

@@ -197,12 +197,10 @@
     }
 
     .select-options {
-      display:none; width:100%; max-height:min(250px,40dvh); overflow:auto;
+      display:grid; grid-template-columns:repeat(auto-fit,minmax(min(124px,100%),1fr)); gap:4px;
+      width:100%; max-height:min(250px,40dvh); overflow:auto;
       overscroll-behavior:contain; margin:8px 0 4px; padding:5px;
       border:1px solid #e8e0f0; border-radius:12px; background:#fff;
-    }
-    .row:has(.custom-select.open) + .select-options {
-      display:grid; grid-template-columns:repeat(auto-fit,minmax(min(124px,100%),1fr)); gap:4px;
     }
     .select-options .select-option {
       justify-content:center; padding:9px 4px; min-height:40px; border-radius:8px;
@@ -1164,6 +1162,96 @@ function bookingLinkStatus(title,message){
   state.querySelector('p').textContent=message;
 }
 </script>
+<style id="booking-motion">
+:root {
+  --motion-ease:cubic-bezier(.22,1,.36,1);
+  --motion-fast:170ms;
+  --motion-page:250ms;
+  --surface-feedback:background-color var(--motion-fast) ease, color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+@keyframes booking-enter { from { opacity:0; translate:0 7px; } }
+@keyframes booking-fade { from { opacity:0; } }
+@keyframes booking-pop { from { opacity:0; translate:0 10px; scale:.975; } }
+@media (prefers-reduced-motion:no-preference) {
+  :is(button,.btn,[role=button],.event-chip,.editable-row,.radio-group label,.select-option,
+      .checkmark,.settings-toggle span,.formats label,:where(#choiceList) [role=option]):not(.drawer-backdrop) {
+    transition:var(--surface-feedback), translate var(--motion-fast) var(--motion-ease),
+      transform var(--motion-fast) var(--motion-ease), opacity var(--motion-fast) ease;
+  }
+  :is(button:enabled,.btn:not(:disabled),[role=button],.event-chip,.radio-group label,
+      .select-option:not(.disabled)):not(.drawer-backdrop,[aria-disabled=true]):active { translate:0 1px; }
+  input:not([type=checkbox],[type=radio]),textarea,select,.row { transition:var(--surface-feedback); }
+  select::picker-icon { transition:transform var(--motion-fast) var(--motion-ease),margin var(--motion-fast) ease; }
+  select::picker(select) { animation:booking-enter var(--motion-fast) var(--motion-ease); }
+  #choiceList { animation:booking-enter var(--motion-fast) var(--motion-ease); }
+  dialog[open] { animation:booking-pop var(--motion-page) var(--motion-ease); }
+  dialog[open]::backdrop { animation:booking-fade var(--motion-fast) ease; }
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  :is(button.desktop-stat,.stat.clickable,.overview-event,.desktop-button,.btn,.submit-btn,
+    .pay-btn,.price-settings,.event-chip.new):not(:active,:disabled):hover { translate:0 -1px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
+  dialog::backdrop { animation:none!important; }
+}
+</style>
+<style id="booking-panels">
+/* Let the content determine its expanded height, even when times or events change. */
+.booking-fold { display:grid; grid-template-rows:1fr; }
+.booking-fold > .fold-content { min-height:0; min-width:0; overflow:hidden; }
+.booking-fold:not([inert]) > .fold-content { overflow:clip; overflow-clip-margin:4px; }
+.booking-fold[inert] { grid-template-rows:0fr; opacity:0; visibility:hidden; }
+@media (prefers-reduced-motion:no-preference) {
+  .booking-fold {
+    transition:grid-template-rows 270ms var(--motion-ease),opacity var(--motion-fast) ease,visibility 270ms;
+  }
+  .booking-fold[inert] { transition-duration:220ms,140ms,220ms; }
+  .modal > .modal-content { animation:booking-pop var(--motion-page) var(--motion-ease); }
+  .modal-mask { animation:booking-fade var(--motion-fast) ease; }
+  @supports (transition-behavior:allow-discrete) {
+    .modal,.drawer-backdrop {
+      opacity:0; pointer-events:none;
+      transition:opacity var(--motion-fast) ease,display var(--motion-fast) allow-discrete,visibility var(--motion-fast);
+    }
+    .modal:not(.show) { visibility:hidden; }
+    .modal.show,body.drawer-open .drawer-backdrop { opacity:1; pointer-events:auto; }
+    .modal-mask { animation:none; }
+    .modal > .modal-content {
+      animation:none; translate:0 6px; scale:.985;
+      transition:translate var(--motion-fast) ease,scale var(--motion-fast) ease;
+    }
+    .modal.show > .modal-content {
+      translate:none; scale:none;
+      transition:translate var(--motion-page) var(--motion-ease),scale var(--motion-page) var(--motion-ease);
+    }
+    @starting-style {
+      .modal.show,body.drawer-open .drawer-backdrop { opacity:0; }
+      .modal.show > .modal-content { translate:0 10px; scale:.975; }
+    }
+  }
+  @media(max-width:899px) {
+    .event-bar,.public-sidebar {
+      transition:transform var(--motion-page) var(--motion-ease),visibility var(--motion-page);
+    }
+  }
+}
+</style>
+<style id="guest-motion">
+@media (prefers-reduced-motion:no-preference) {
+  .select-trigger svg { transition:transform var(--motion-page) var(--motion-ease); }
+  #photoChoice .qty-step { transition:var(--surface-feedback),scale var(--motion-fast) var(--motion-ease); }
+  #photoChoice .qty-step:enabled:active { scale:.91; translate:none; }
+  .toast { transition:opacity var(--motion-fast) ease,transform var(--motion-page) var(--motion-ease); }
+  .success-card.show,.my-orders-panel.show,.customer-access:not([hidden]),.customer-bookings:not([hidden]) {
+    animation:booking-enter var(--motion-page) var(--motion-ease);
+  }
+}
+@media(hover:hover) and (pointer:fine) {
+  .radio-group label:not(:has(:checked)):hover { background:#f8f6fb; }
+}
+</style>
 <style>
 /* Shared by the guest form and the editor's live preview. */
 :root {
@@ -1424,10 +1512,12 @@ select:not([multiple],[size],[name=timeSlot]):focus-visible {
                   <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
               </div>
-              <div class="select-options"></div>
             </div>
           </div>
           <span class="error-msg">请选择预约时段</span>
+        </div>
+        <div class="booking-fold" inert>
+          <div class="fold-content"><div class="select-options" id="slotOptions"></div></div>
         </div>
 
 
@@ -1590,6 +1680,7 @@ select:not([multiple],[size],[name=timeSlot]):focus-visible {
   </div>
 
   <script>
+    const bookingScroll=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
     const form = document.getElementById('orderForm');
     const submitBtn = document.getElementById('submitBtn');
     const successCard = document.getElementById('successCard');
@@ -1883,9 +1974,8 @@ select:not([multiple],[size],[name=timeSlot]):focus-visible {
     const select = selectWrapper.querySelector('select');
     const trigger = selectWrapper.querySelector('.select-trigger');
     const triggerText = selectWrapper.querySelector('.select-text');
-    const optionsBox = selectWrapper.querySelector('.select-options');
-    selectWrapper.closest('.row').after(optionsBox);
-    optionsBox.id='slotOptions';
+    const optionsBox=document.getElementById('slotOptions');
+    const slotPanel=optionsBox.closest('.booking-fold');
     trigger.tabIndex=0;trigger.setAttribute('role','button');trigger.setAttribute('aria-controls',optionsBox.id);
     // Use the editor viewport for the narrow, side-by-side preview iframe.
     const slotViewport=window.frameElement?.id==='eventPreview'?window.parent:window;
@@ -1895,6 +1985,7 @@ select:not([multiple],[size],[name=timeSlot]):focus-visible {
     }
     function setSlotPanel(open){
       selectWrapper.classList.toggle('open',open);
+      slotPanel.toggleAttribute('inert',!open);
       trigger.setAttribute('aria-expanded',String(open));
     }
     setSlotPanel(false);
@@ -2135,7 +2226,7 @@ select:not([multiple],[size],[name=timeSlot]):focus-visible {
         resetPaidPanel();
         form.style.display = 'none';
         successCard.classList.add('show');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior:bookingScroll() });
       } else {
         showToast('提交失败，请重试或联系管理员');
       }
@@ -2603,7 +2694,7 @@ async function reportBookingPayment(){
     document.body.classList.remove('customer-signed-out');
     access.hidden=true;bookings.hidden=next!=='orders';
     if(next==='orders')loadOrders(false);else{if(!$('successCard').classList.contains('show'))$('orderForm').style.display='';}
-    window.scrollTo({top:0,behavior:'smooth'});
+    window.scrollTo({top:0,behavior:bookingScroll()});
   }
   // A photographer can inspect the live form without creating a booking as an admin.
   form.addEventListener('submit',e=>{
