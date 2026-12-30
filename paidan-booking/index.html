@@ -893,8 +893,17 @@
 #photoChoice h3 { margin:0 0 8px; font-size:16px; }
 #photoChoice .fee-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 0; font-variant-numeric:tabular-nums; }
 #photoChoice small { display:block; color:#746787; font-size:12px; }
-#photoChoice .photo-qty { flex-shrink:0; color:#746787; }
-#photoChoice input { width:78px; padding:8px; min-height:40px; border:1px solid #ded6eb; border-radius:10px; background:#fff; text-align:center; font:inherit; font-size:16px; color:#292432; }
+#photoChoice .photo-qty { flex-shrink:0; display:inline-flex; gap:4px; align-items:center; color:#746787; }
+#photoChoice .qty-step { display:grid; place-items:center; width:34px; height:34px; padding:0; background:#fff; color:#493b5b; border:1px solid #d9cfe7; border-radius:50%; font:20px/1 system-ui,sans-serif; cursor:pointer; touch-action:manipulation; }
+#photoChoice .qty-step:enabled:hover { background:#eee7f8; border-color:#bba9d3; }
+#photoChoice .qty-step:disabled { opacity:.42; cursor:default; }
+#photoChoice input { appearance:textfield; width:46px; padding:0; min-height:34px; border:0; border-radius:7px; background:transparent; text-align:center; font:inherit; font-size:16px; color:#292432; }
+#photoChoice input:read-only { text-align:right; }
+#photoChoice input:focus-visible,#photoChoice button:focus-visible { outline:2px solid #9783b8; outline-offset:1px; }
+#photoChoice input::-webkit-inner-spin-button,#photoChoice input::-webkit-outer-spin-button { appearance:none; margin:0; }
+#photoChoice .qty-unit { font-size:13px; margin-right:4px; }
+#photoChoice #fixedHint { display:inline-block; vertical-align:middle; margin-left:8px; padding:3px 7px; background:#eee8f7; font-weight:400; border-radius:6px; }
+@media(max-width:520px){ #photoChoice .qty-step { width:38px; height:38px; } #photoChoice .photo-qty { gap:2px; } }
 #photoChoice .fee-total { margin-top:8px; padding:12px 0 2px; font-weight:600; border-top:1px solid #e6dfef; }
 #photoTotal { font-size:20px; }
 #photoReceipt { margin:10px 0 16px; padding:12px; background:#f7f4fc; border-radius:12px; font-size:14px; line-height:1.8; overflow-wrap:anywhere; }
@@ -1274,14 +1283,14 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       </div>
 
         <section class="card" id="photoChoice" hidden aria-labelledby="feeHeading">
-          <h3 id="feeHeading">拍摄与修图费用</h3>
+          <h3 id="feeHeading">拍摄与修图费用<small id="fixedHint" hidden>张数固定</small></h3>
           <div id="peopleChoice" hidden>
-            <label class="fee-row"><span>拍摄人数</span><span class="photo-qty"><input id="peopleCount" type="number" min="1" max="9999" step="1" value="1" inputmode="numeric" aria-label="拍摄人数" required> 人</span></label>
+            <div class="fee-row"><span>拍摄人数</span><span class="photo-qty"><button class="qty-step" type="button" aria-label="减少拍摄人数">−</button><input id="peopleCount" type="number" min="1" max="9999" step="1" value="1" inputmode="numeric" aria-label="拍摄人数" required><span class="qty-unit">人</span><button class="qty-step" type="button" aria-label="增加拍摄人数">+</button></span></div>
             <div id="peopleTariff"></div>
           </div>
           <div class="fee-row"><span id="shootLabel">基础拍摄费</span><span id="baseFee"></span></div>
-          <label class="fee-row retouch-row"><span>普修 <small id="basicFee"></small></span><span class="photo-qty"><input id="basicCount" aria-label="普修张数" type="number" inputmode="numeric" min="0" max="9999" step="1" placeholder="0"> 张</span></label>
-          <label class="fee-row retouch-row"><span>精修 <small id="fineFee"></small></span><span class="photo-qty"><input id="fineCount" aria-label="精修张数" type="number" inputmode="numeric" min="0" max="9999" step="1" placeholder="0"> 张</span></label>
+          <div class="fee-row retouch-row"><span>普修 <small id="basicFee"></small></span><span class="photo-qty"><button class="qty-step" type="button" aria-label="减少普修张数">−</button><input id="basicCount" aria-label="普修张数" type="number" inputmode="numeric" min="0" max="9999" step="1" placeholder="0"><span class="qty-unit">张</span><button class="qty-step" type="button" aria-label="增加普修张数">+</button></span></div>
+          <div class="fee-row retouch-row"><span>精修 <small id="fineFee"></small></span><span class="photo-qty"><button class="qty-step" type="button" aria-label="减少精修张数">−</button><input id="fineCount" aria-label="精修张数" type="number" inputmode="numeric" min="0" max="9999" step="1" placeholder="0"><span class="qty-unit">张</span><button class="qty-step" type="button" aria-label="增加精修张数">+</button></span></div>
           <div class="fee-row fee-total"><span>合计</span><output id="photoTotal" aria-live="polite"></output></div>
         </section>
 
@@ -1428,6 +1437,15 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
     const guestSlots=day=>dailySlots?.[day]??CUR_SLOTS;
     const photoChoice=document.getElementById('photoChoice');
     const peopleInput=document.getElementById('peopleCount');
+    // Read legacy flat, per-photo and group rates without rewriting past orders.
+    function bookingRates(event){
+      const r=event.rates;
+      if(r?.fixedCounts!==undefined)return r;
+      const group=r?.duo!==undefined;
+      return {sessionFee:group?0:(r?.base??event.price??0),base:group?r.base:0,duo:r?.duo??0,
+        extraPerson:r?.extraPerson??0,retouch:true,basic:r?.basic??0,fine:r?.fine??0,
+        defaultBasic:0,defaultFine:0,fixedCounts:false};
+    }
     function photoSummary(p){
       const lines=[p.people?p.people+' 人拍摄 ¥'+p.shootFee:'基础拍摄费 ¥'+p.base];
       if(p.retouch!==false)lines.push('普修 '+p.basicCount+' 张 × ¥'+p.basic,'精修 '+p.fineCount+' 张 × ¥'+p.fine);
@@ -1435,18 +1453,33 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
     }
     function selectedPhotos(){
       if(!photoRates)return null;
-      const {base,basic,fine,duo,extraPerson,retouch}=photoRates;
-      const count=id=>retouch===false?0:Number(document.getElementById(id).value);
-      const basicCount=count('basicCount'),fineCount=count('fineCount');
-      const people=duo===undefined?1:Number(peopleInput.value);
-      const shoot=people<=1?Math.round(base*100):Math.round(duo*100)+(people-2)*Math.round(extraPerson*100);
+      const {base,basic,fine,duo,extraPerson,sessionFee}=photoRates;
+      const basicCount=Number(document.getElementById('basicCount').value),fineCount=Number(document.getElementById('fineCount').value);
+      const people=Number(peopleInput.value);
+      const shoot=Math.round(sessionFee*100)+(people<=1?Math.round(base*100):Math.round(duo*100)+(people-2)*Math.round(extraPerson*100));
       const total=(shoot+Math.round(basic*100)*basicCount+Math.round(fine*100)*fineCount)/100;
-      return {...photoRates,...(duo===undefined?{}:{people,shootFee:shoot/100}),basicCount,fineCount,total};
+      return {...photoRates,people,shootFee:shoot/100,basicCount,fineCount,total};
     }
+    const steppers=Array.from(photoChoice.querySelectorAll('.photo-qty'),box=>{
+      const input=box.querySelector('input'),[minus,plus]=box.querySelectorAll('button');
+      function step(delta){
+        if(input.readOnly)return;
+        const value=Number(input.value);
+        input.value=Math.max(+input.min,Math.min(+input.max,Math.trunc(value)+delta));
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+      minus.onclick=()=>step(-1);plus.onclick=()=>step(1);
+      return {input,minus,plus};
+    });
     function refreshPhotoTotal(){
       const p=selectedPhotos();
       if(!p)return;
-      const peopleValid=peopleInput.disabled||peopleInput.validity.valid;
+      for(const {input,minus,plus} of steppers){
+        minus.hidden=plus.hidden=input.readOnly;
+        minus.disabled=input.readOnly||+input.value<=+input.min;
+        plus.disabled=input.readOnly||+input.value>=+input.max;
+      }
+      const peopleValid=peopleInput.validity.valid;
       const valid=peopleValid&&!photoChoice.querySelector('input:invalid')&&p.total<=1000000;
       document.getElementById('baseFee').textContent=peopleValid?'¥'+(p.shootFee??p.base).toFixed(2):'—';
       document.getElementById('photoTotal').textContent=valid?'¥'+p.total.toFixed(2):'—';
@@ -1456,26 +1489,21 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
     document.getElementById('orderForm').addEventListener('reset',()=>queueMicrotask(refreshPhotoTotal));
     function displayRates(event){
       dailySlots=event.daySlots;
-      photoRates=event.rates;
-      const group=photoRates?.duo!==undefined,retouch=!!photoRates&&photoRates.retouch!==false;
-      const flat=!photoRates&&Number.isFinite(event.price);
-      photoChoice.hidden=!photoRates&&!flat;
-      photoChoice.querySelector('.fee-total').hidden=!photoRates;
-      document.getElementById('peopleChoice').hidden=!group;
-      peopleInput.disabled=!group;
-      for(const el of photoChoice.querySelectorAll('.retouch-row')){
-        el.hidden=!retouch;el.querySelector('input').disabled=!retouch;
+      const previous=photoRates;
+      photoRates=bookingRates(event);
+      photoChoice.hidden=false;
+      document.getElementById('peopleChoice').hidden=false;
+      document.getElementById('fixedHint').hidden=!photoRates.fixedCounts;
+      document.getElementById('shootLabel').textContent=photoRates.sessionFee?'拍摄费（含基础费 ¥'+photoRates.sessionFee+'）':'拍摄费';
+      for(const k of ['basic','fine']){
+        const input=document.getElementById(k+'Count'),key=k==='basic'?'defaultBasic':'defaultFine';
+        const reset=!previous||previous[key]!==photoRates[key]||photoRates.fixedCounts;
+        input.readOnly=photoRates.fixedCounts;
+        input.defaultValue=photoRates[key];
+        if(reset)input.value=photoRates[key];
       }
-      if(flat){
-        document.getElementById('feeHeading').textContent='拍摄费用';
-        document.getElementById('shootLabel').textContent='每单价格';
-        document.getElementById('baseFee').textContent='¥'+event.price.toFixed(2);
-      }
-      if(!photoRates)return;
-      document.getElementById('shootLabel').textContent=group?'拍摄费':'基础拍摄费';
-      document.getElementById('feeHeading').textContent=retouch?'拍摄与修图费用':'拍摄费用';
       const tariff=document.getElementById('peopleTariff');tariff.replaceChildren();
-      if(group)for(const label of ['单人 ¥'+photoRates.base,'双人 ¥'+photoRates.duo,'第三人起 +¥'+photoRates.extraPerson+' / 人']){
+      for(const label of ['单人 ¥'+photoRates.base,'双人 ¥'+photoRates.duo,'第三人起 +¥'+photoRates.extraPerson+' / 人']){
         const item=document.createElement('span');item.textContent=label;tariff.append(item);
       }
       for(const k of ['basic','fine'])document.getElementById(k+'Fee').textContent='¥'+photoRates[k].toFixed(2)+' / 张';
@@ -1811,7 +1839,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       const photos=selectedPhotos();
       if(photos){
         if(![photos.basicCount,photos.fineCount].every(n=>Number.isInteger(n)&&n>=0&&n<=9999)||photoChoice.querySelector('input:invalid')){showToast('请填写 0 到 9999 之间的整数张数');return;}
-        if(photos.retouch!==false&&!(photos.shootFee??photos.base)&&!photos.basicCount&&!photos.fineCount){showToast('请至少选择一张普修或精修');return;}
+        if(!photos.fixedCounts&&(photos.basic||photos.fine)&&!photos.shootFee&&!photos.basicCount&&!photos.fineCount){showToast('请至少选择一张普修或精修');return;}
         if(photos.total>1000000){showToast('请核对数量和金额');return;}
       }
       const fd = new FormData(form);

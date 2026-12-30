@@ -180,3 +180,55 @@ test('posters belong to the event, stay out of lists, move atomically, and expir
  assert.equal((await read(d,true)).status,200);
  assert.equal((await raw('/admin/api/poster?ev='+ev.id+'&id='+d)).status,401);
 });
+
+const combined={sessionFee:10.05,base:30,duo:50.1,extraPerson:10,retouch:true,basic:5,fine:12.5,
+ defaultBasic:3,defaultFine:1,fixedCounts:false};
+test('combined rates allow independent guest quantities and calculate in cents',async()=>{
+ const {edit,book,orders,change}=await fixture();
+ for(const invalid of [{defaultBasic:-1},{defaultFine:0.1},{defaultBasic:10000},{defaultFine:'2'},
+     {fixedCounts:1},{sessionFee:0.005},{retouch:false},{fine:1000000}]){
+  assert.equal((await edit({rates:{...combined,...invalid}})).status,400);
+ }
+ assert.equal((await edit({rates:combined})).status,200);
+ const photos={...combined,people:2,basicCount:1,fineCount:4,total:0};
+ assert.equal((await book({photos:{...photos,sessionFee:0}})).status,400);
+ assert.equal((await book({photos:{...photos,defaultBasic:2}})).status,400);
+ assert.equal((await book({photos})).status,200);
+ const [o]=await orders();
+ assert.equal(o.photos.shootFee,60.15);
+ assert.equal(o.payment.amount,115.15);
+ assert.equal((await change(o,{people:3,basicCount:0,fineCount:0})).status,200);
+ assert.equal((await orders())[0].amount,70.15);
+});
+
+test('fixed counts constrain guests only and cannot be bypassed by an old client',async()=>{
+ const {edit,book,orders,change}=await fixture();
+ const rates={...combined,fixedCounts:true};
+ assert.equal((await edit({rates})).status,200);
+ const photos={...rates,people:2,basicCount:3,fineCount:1};
+ for(const override of [{fineCount:0},{basicCount:4},{fixedCounts:false},{fixedCounts:undefined},
+    {defaultFine:0,fineCount:0},{people:0}]){
+  assert.equal((await book({manual:true,photos:{...photos,...override}})).status,400);
+ }
+ assert.equal((await book({photos:null})).status,400);
+ assert.equal((await book({photos})).status,200);
+ const [o]=await orders();
+ assert.equal(o.photos.total,87.65);
+ assert.equal(o.photos.people,2);
+ assert.equal((await change(o,{people:4,basicCount:0,fineCount:2})).status,200);
+ const [edited]=await orders();
+ assert.equal(edited.payment.amount,105.15);
+ assert.equal(edited.photos.defaultBasic,3);
+});
+
+test('existing tariffs are mapped once for guests using the combined form',async()=>{
+ const {book,orders}=await fixture();
+ const photos={...combined,sessionFee:30,base:0,duo:0,extraPerson:0,basic:5.1,defaultBasic:0,defaultFine:0,
+   people:2,basicCount:3,fineCount:1};
+ assert.equal((await book({photos})).status,200);
+ assert.equal((await orders())[0].amount,57.8);
+ const flat=await fixture();
+ assert.equal((await flat.edit({rates:null})).status,200);
+ assert.equal((await flat.book({photos:{...photos,sessionFee:35,basic:0,fine:0}})).status,200);
+ assert.equal((await flat.orders())[0].amount,35);
+});

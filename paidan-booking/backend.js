@@ -7,31 +7,52 @@ const write=(env,key,value)=>env.PAIDAN_KV.put(key,JSON.stringify(value));
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const amount=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1000000&&Math.abs(v*100-Math.round(v*100))<1e-6;
 export const slotsForDay=(event,day)=>event.daySlots?.[day]??event.slots??[];
+// Read legacy flat, per-photo and group rates without rewriting past orders.
+function bookingRates(event){
+  const r=event.rates;
+  if(r?.fixedCounts!==undefined)return r;
+  const group=r?.duo!==undefined;
+  return {sessionFee:group?0:(r?.base??event.price??0),base:group?r.base:0,duo:r?.duo??0,
+    extraPerson:r?.extraPerson??0,retouch:true,basic:r?.basic??0,fine:r?.fine??0,
+    defaultBasic:0,defaultFine:0,fixedCounts:false};
+}
+const validCount=n=>Number.isSafeInteger(n)&&n>=0&&n<=9999;
 function validRates(r){
  if(!r||typeof r!=='object'||Array.isArray(r)||!['base','basic','fine'].every(k=>amount(r[k])))return false;
  if(Object.keys(r).length===3)return true;
+ if(Object.keys(r).length===10){
+  if(r.retouch!==true||typeof r.fixedCounts!=='boolean'||!amount(r.sessionFee)||!amount(r.duo)||!amount(r.extraPerson)||
+     !validCount(r.defaultBasic)||!validCount(r.defaultFine))return false;
+  const defaults=r.defaultBasic*Math.round(r.basic*100)+r.defaultFine*Math.round(r.fine*100);
+  return defaults+Math.round(r.sessionFee*100)+Math.round(Math.max(r.base,r.duo)*100)<=100000000;
+ }
  return Object.keys(r).length===6&&amount(r.duo)&&amount(r.extraPerson)&&typeof r.retouch==='boolean'&&
   (r.retouch||(!r.basic&&!r.fine));
 }
 function quote(rates,counts){
  const {basicCount,fineCount}=counts||{};
- if(![basicCount,fineCount].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=9999))throw Error('修图张数须为 0 到 9999 之间的整数。');
+ if(![basicCount,fineCount].every(validCount))throw Error('修图张数须为 0 到 9999 之间的整数。');
  const {base,basic,fine,duo,extraPerson,retouch}=rates,people=counts.people;
  const group=duo!==undefined;
  if(group&&(!Number.isInteger(people)||people<1||people>9999))throw Error('请填写正确的拍摄人数。');
  if(retouch===false&&(basicCount||fineCount))throw Error('本届未开启额外修图收费。');
- const shoot=group&&people>1?Math.round(duo*100)+(people-2)*Math.round(extraPerson*100):Math.round(base*100);
- if(!basicCount&&!fineCount&&!shoot&&retouch!==false)throw Error('请至少选择一张普修或精修。');
+ const shoot=Math.round((rates.sessionFee??0)*100)+(group&&people>1?Math.round(duo*100)+(people-2)*Math.round(extraPerson*100):Math.round(base*100));
+ if(!basicCount&&!fineCount&&!shoot&&retouch!==false&&(rates.fixedCounts===undefined||(!rates.fixedCounts&&(basic||fine))))throw Error('请至少选择一张普修或精修。');
  const total=(shoot+basicCount*Math.round(basic*100)+fineCount*Math.round(fine*100))/100;
  if(!amount(total))throw Error('请核对人数、修图张数和金额。');
- return {base,basic,fine,...(group?{duo,extraPerson,retouch,people,shootFee:shoot/100}:{}),basicCount,fineCount,total};
+ const {sessionFee,defaultBasic,defaultFine,fixedCounts}=rates;
+ return {base,basic,fine,...(fixedCounts===undefined?{}:{sessionFee,defaultBasic,defaultFine,fixedCounts}),...(group?{duo,extraPerson,retouch,people,shootFee:shoot/100}:{}),basicCount,fineCount,total};
 }
 // Prices come from the saved event, never from a customer-supplied total.
 export function priceBooking(event,data,order){
  if(!event.rates&&!data.photos)return;
- if(!event.rates||!['base','duo','extraPerson','retouch','basic','fine'].every(k=>data.photos?.[k]===event.rates[k]))
-  throw Error('收费方式或单价已更新，请刷新后核对。');
- order.photos=quote(event.rates,data.photos);
+ // Older clients can still book unchanged events. New events always require the full saved tariff.
+ const rates=data.photos?.fixedCounts===undefined?event.rates:bookingRates(event);
+ if(!rates||!['base','duo','extraPerson','retouch','basic','fine','sessionFee','defaultBasic','defaultFine','fixedCounts'].every(k=>data.photos?.[k]===rates[k]))
+  throw Error('收费设置已更新，请刷新后核对。');
+ if(rates.fixedCounts&&!order.manual&&(data.photos.basicCount!==rates.defaultBasic||data.photos.fineCount!==rates.defaultFine))
+  throw Error('本届修图张数已固定，请刷新后重新确认。');
+ order.photos=quote(rates,data.photos);
  order.amount=order.photos.total;
  order.payment={mode:'normal',status:'unpaid',amount:order.amount};
 }
@@ -62,7 +83,7 @@ function validateEvent(d,allowEmptySlots=false){
    throw Error('请核对每日拍摄时间');
   for(const day of d.dates)validateSlots(d.daySlots[day],false);
  }
- if(d.rates!=null&&!validRates(d.rates))throw Error('请核对基础拍摄费和修图单价');
+ if(d.rates!=null&&!validRates(d.rates))throw Error('请核对拍摄费、修图单价和默认张数');
  const limits={subtitle:150,location:150,equipment:150,lighting:150,late:1000,extra:1000,remarkHint:200,photographer:40,phone:30,wechat:80,alipay:80,paymentNote:1000};
  if(!d.publicConfig||typeof d.publicConfig!=='object'||Array.isArray(d.publicConfig)||Object.entries(d.publicConfig).some(([k,v])=>!Object.hasOwn(limits,k)||typeof v!=='string'||v.length>limits[k]))throw Error('客人页面设置无效');
 }
@@ -112,7 +133,8 @@ async function updateEvent(env,events,ev,selected,d,posters){
   return reply({ok:false,error:'届次不匹配，请重新打开本届设置。'},409);
  const fields=['name','year','dates','shootDates','slots','price','publicConfig'];
  const next=Object.fromEntries(fields.map(k=>[k,d[k]]));
- if((ev.daySlots&&!Object.hasOwn(d,'daySlots'))||(ev.rates&&!Object.hasOwn(d,'rates')))
+ if((ev.daySlots&&!Object.hasOwn(d,'daySlots'))||(ev.rates&&!Object.hasOwn(d,'rates'))||
+    (ev.rates?.fixedCounts!==undefined&&d.rates?.fixedCounts===undefined))
   return reply({ok:false,error:'编辑页面已更新，请刷新后再修改。'},409);
  if(d.daySlots!==undefined)next.daySlots=d.daySlots;
  if(d.rates!==undefined)next.rates=d.rates;

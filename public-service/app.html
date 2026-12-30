@@ -258,7 +258,7 @@ function scheduleCSV(events){
    {import:'历史导入',manual:'手动',online:'线上'}[o.source],o.photos?'':e.price,
    p.mode==='free'?'免单':{paid:'已支付',deposit:'已付定金',unpaid:'未支付'}[p.status],
    {normal:'原价',discount:'优惠',free:'免单'}[p.mode],p.amount,p.depositAmount,p.reason,
-   o.hasReference?'是':'否',p.hasProof?'是':'否',o.createdAt,p.reportedAt,p.updatedAt,p.paidAt,o.cancelledAt,o.photos?.people?null:o.photos?.base,o.photos?.basic,o.photos?.basicCount,o.photos?.fine,o.photos?.fineCount,o.photos?.total,o.photos?.people,o.photos?.people?o.photos.base:null,o.photos?.duo,o.photos?.extraPerson,o.photos?.shootFee]);
+   o.hasReference?'是':'否',p.hasProof?'是':'否',o.createdAt,p.reportedAt,p.updatedAt,p.paidAt,o.cancelledAt,o.photos?.sessionFee??(o.photos?.people?null:o.photos?.base),o.photos?.basic,o.photos?.basicCount,o.photos?.fine,o.photos?.fineCount,o.photos?.total,o.photos?.people,o.photos?.people?o.photos.base:null,o.photos?.duo,o.photos?.extraPerson,o.photos?.shootFee]);
  }
  return rows.map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
 }

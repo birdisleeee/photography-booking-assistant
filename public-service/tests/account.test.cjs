@@ -158,3 +158,21 @@ test('hosted posters are isolated by studio and release quota on removal',async(
  assert.equal((await call('/t/alice'+path)).status,404);
  assert.ok(used-(await storage.get('service:usage')).bytes>=20000);
 });
+
+test('hosted fixed retouch counts allow changing the group size and survive export',async()=>{
+ const {first,call}=await accounts();
+ const {cookie}=first,root='/t/alice';
+ const rates={base:30,duo:50,extraPerson:10,sessionFee:10,basic:5,fine:12.5,retouch:true,defaultBasic:3,defaultFine:1,fixedCounts:true};
+ const data={name:'Demo',year:2027,dates:['5月1日'],shootDates:{'5月1日':'2027-05-01'},slots:['12:30-13:00'],price:40,
+   rates,publicConfig:{},requestId:crypto.randomUUID(),expectedActiveId:null};
+ const ev=(await (await call(root+'/admin/api/event-publish',{cookie,data})).json()).event;
+ const book=basicCount=>call(root+'/api/order',{data:{eventId:ev.id,date:'5月1日',timeSlot:data.slots[0],cn:'Test',phone:'13900000000',
+   character:'Example',photos:{...rates,people:2,basicCount,fineCount:1},requestId:crypto.randomUUID()}});
+ assert.equal((await book(0)).status,400);
+ assert.equal((await book(3)).status,200);
+ const out=await (await call(root+'/admin/api/export',{cookie,data:{}})).json();
+ assert.deepEqual(out.events[0].rates,rates);
+ const firstOrder=out.events[0].orders[0];
+ assert.equal(firstOrder.payment.amount,87.5);
+ assert.deepEqual(firstOrder.photos,{...rates,people:2,basicCount:3,fineCount:1,shootFee:60,total:87.5});
+});
