@@ -71,7 +71,7 @@ const handler = {
     if (path === "/api/event" && request.method === "GET") {
       const ev = await getActiveEvent(env);
       if (!ev) return json({ ok: true, event: null });
-      return json({ ok: true, event: { id: ev.id, name: ev.name, dates: ev.dates, slots: ev.slots, daySlots:ev.daySlots, rates:ev.rates, year:ev.year, shootDates:ev.shootDates, price:ev.price, publicConfig:ev.publicConfig } });
+      return json({ ok: true, event: { id: ev.id, name: ev.name, dates: ev.dates, slots: ev.slots, daySlots:ev.daySlots, rates:ev.rates, posters:ev.posters, year:ev.year, shootDates:ev.shootDates, price:ev.price, publicConfig:ev.publicConfig } });
     }
 
     if (path === "/api/events" && request.method === "GET") {
@@ -149,7 +149,7 @@ const handler = {
       // Public lookup accepts only an order ID. Do not scan every order for each guess.
       const order = await getJSON(env, 'e:' + ev.id + '/o:' + q.toLowerCase(), null);
       const mine = (order && !order.cancelled ? [order] : [])
-        .map(o => ({ id: o.id, date: o.date, timeSlot: o.timeSlot, cn: o.cn, character: o.character, createdAt: o.createdAt, photoCounts:o.photos?{basic:o.photos.basicCount,fine:o.photos.fineCount}:undefined }));
+        .map(o => ({ id: o.id, date: o.date, timeSlot: o.timeSlot, cn: o.cn, character: o.character, createdAt: o.createdAt, photoCounts:o.photos?{basic:o.photos.basicCount,fine:o.photos.fineCount,people:o.photos.people,retouch:o.photos.retouch}:undefined }));
       return json({ ok: true, orders: mine });
     }
 
@@ -345,7 +345,7 @@ const handler = {
         if (!ev) return json({ ok: false, error: "no event" }, 404);
         const o = data && data.id ? await getJSON(env, "e:" + ev.id + "/o:" + data.id, null) : null;
         if (!o) return json({ ok: false, error: "not found" }, 404);
-        if(o.photos)return json({ok:false,error:'按张收费请使用登记收款。'},409);
+        if(o.photos)return json({ok:false,error:'本单请使用登记收款。'},409);
         o.paid = !!(data && data.paid);
         if (o.paid) {
           o.paidAt = new Date().toISOString();

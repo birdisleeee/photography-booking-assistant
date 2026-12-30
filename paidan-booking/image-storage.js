@@ -38,7 +38,7 @@ export async function prepareImages(storage,env,ctx,staged,{restore=false}={}){
  for(const [key,value] of staged){
   const original=bytesOf(value),binary=typeof value!=='string',meta={rev:crypto.randomUUID(),size:original.length,binary},proofs=[];let packed=original;
   if(scope&&!restore){
-   if(binary&&/^e:[^/]+\/ab:/.test(key))meta.image=await image(original,imageType(original));
+   if(binary&&/^e:[^/]+\/(?:ab:|poster:)/.test(key))meta.image=await image(original,imageType(original));
    else if(!binary&&/^e:[^/]+\/(?:o:|records$|audit:|proof:)/.test(key)){
     const json=JSON.parse(value);
     async function visit(node,path=[]){
@@ -126,7 +126,7 @@ export async function imageMaintenance(request,env,ctx,load){
   const after=await readStored(storage,env,ctx,d.key,await storage.get('v:'+d.key));if(await imageDigest(after)!==d.backupDigest)fail('Recovered image readback mismatch');
   return json({ok:true,images:1,recovered:true,digest:d.backupDigest});
  }
- if(!['export','migrate','restore'].includes(d.action)||typeof d.key!=='string'||!/^e:[a-zA-Z0-9-]+\/(?:ab:|o:|records$|audit:|proof:)[a-zA-Z0-9-]*$/.test(d.key))return json({ok:false,error:'无效的图片维护请求'},400);
+ if(!['export','migrate','restore'].includes(d.action)||typeof d.key!=='string'||!/^e:[a-zA-Z0-9-]+\/(?:ab:|poster:|o:|records$|audit:|proof:)[a-zA-Z0-9-]*$/.test(d.key))return json({ok:false,error:'无效的图片维护请求'},400);
  const value=await load(d.key);if(value===null)return json({ok:false},404);const digest=await imageDigest(bytesOf(value));
  if(d.action==='export')return json({ok:true,digest,binary:typeof value!=='string',value:typeof value==='string'?value:to64(new Uint8Array(value))});
  if(d.confirm!==true||d.backupDigest!==digest)return json({ok:false,error:'备份校验不一致'},409);

@@ -504,7 +504,27 @@ body.ui-locked { overflow:hidden; }
 #bookPhotos label,#photoEdit label { min-width:0; }
 .builder-date { display:flex; gap:8px; margin-bottom:8px; }
 .builder-date input { margin:0; flex:1; min-width:0; }
-.builder-date button { width:42px; border:1px solid #e4dcea; border-radius:10px; background:white; font-size:20px; }
+.builder-section { min-width:0; background:#fff; border:1px solid #e7e0ed; border-radius:16px; padding:17px; margin-bottom:15px; }
+.builder-section:last-child { margin-bottom:0; }
+.builder-section>h5 { padding-bottom:12px; border-bottom:1px solid #eee9f3; color:#302637; }
+.builder-section>label:last-child { margin-bottom:0; }
+.builder-section .shoot-day { position:relative; background:#faf8fc; padding-top:18px; margin:15px 0; }
+.builder-date input { width:100%; margin-top:0; }
+.builder-settings .builder-date button,.poster-thumb button { display:grid; place-items:center; position:absolute; top:-10px; right:3px; margin:0; width:26px; height:26px; padding:0; border-radius:50%; background:#d64755; border:2px solid white; box-shadow:0 1px 4px #90283522; cursor:pointer; color:white; font-size:0; }
+.builder-date button:before,.poster-thumb button:before { content:""; display:block; width:11px; height:2px; border-radius:4px; background:currentColor; }
+.builder-date button:hover,.poster-thumb button:hover { background:#b63043; }
+.builder-date button:disabled { visibility:hidden; }
+.builder-settings .rate-switch { display:flex; align-items:center; gap:8px; margin:4px 0 14px; color:#44394f; font-size:13px; }
+.builder-settings .rate-switch input { flex-shrink:0; margin:0; width:17px; height:17px; accent-color:#655278; }
+.builder-settings .group-tip,.builder-settings .poster-hint { font-size:12px; color:#766a84; line-height:1.7; margin:0 0 12px; }
+.poster-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; }
+.poster-thumb { position:relative; margin:5px 0 0; }
+.poster-thumb img { display:block; width:100%; aspect-ratio:3/4; object-fit:contain; background:#f6f3fa; border:1px solid #e6dfed; border-radius:10px; }
+.poster-thumb button { right:-6px; }
+.builder-settings #addPosters { display:block; width:100%; margin:12px 0 0; background:#faf8fc; min-height:42px; }
+#posterNotice { margin:10px 0 0; color:#ae3546; font-size:13px; }
+#posterNotice:empty { display:none; }
+@media(max-width:520px){.builder-section{padding:13px}.builder-section .shoot-day{padding-inline:9px}.builder-settings .builder-date input{min-height:43px}.builder-settings .shoot-day .two-fields{gap:6px}}
 .builder-secondary { padding:9px 14px; border:1px dashed #c9bfd6; border-radius:9px; background:transparent; color:#7a688a; margin-bottom:16px; cursor:pointer; }
 .builder-preview { min-width:0; min-height:0; display:flex; flex-direction:column; }
 .builder-preview iframe { border:0; width:100%; flex:1; min-height:0; background:transparent; }
@@ -1091,7 +1111,8 @@ $('releaseYes').onclick = async () => {
 /* ---- 手动登记 ---- */
 let bookTarget = null;
 function orderPhotoText(p){
-  return '普修 '+p.basicCount+' 张 · 精修 '+p.fineCount+' 张';
+  const counts=p.retouch===false?'':'普修 '+p.basicCount+' 张 · 精修 '+p.fineCount+' 张';
+  return [p.people?p.people+' 人':'',counts].filter(Boolean).join(' · ');
 }
 function photoInputs(box,rates,initial={}){
   box.replaceChildren();
@@ -1104,18 +1125,31 @@ function photoInputs(box,rates,initial={}){
     i.placeholder='0';i.inputMode='numeric';i.setAttribute('aria-label',label+'张数');i.value=count??'';
     l.append(i);fields.append(l);return i;
   }
-  const basic=control('普修',rates.basic,initial.basicCount),fine=control('精修',rates.fine,initial.fineCount);
+  let people;
+  if(rates.duo!==undefined){
+    const label=document.createElement('label');label.className='editor-label';
+    label.style.gridColumn='1/-1';
+    label.textContent='拍摄人数 · 单人 ¥'+rates.base+'，双人 ¥'+rates.duo+'，第三人起每人 +¥'+rates.extraPerson;
+    people=document.createElement('input');people.type='number';people.min=1;people.max=9999;
+    people.inputMode='numeric';people.required=true;people.value=initial.people??1;
+    people.setAttribute('aria-label','拍摄人数');label.append(people);fields.append(label);
+  }
+  const basic=rates.retouch!==false&&control('普修',rates.basic,initial.basicCount);
+  const fine=rates.retouch!==false&&control('精修',rates.fine,initial.fineCount);
   const bill=document.createElement('div');bill.className='editor-context';bill.setAttribute('aria-live','polite');
   box.append(fields,bill);
   const read=()=>{
-    const basicCount=Number(basic.value),fineCount=Number(fine.value);
-    const total=(Math.round(rates.base*100)+basicCount*Math.round(rates.basic*100)+fineCount*Math.round(rates.fine*100))/100;
-    if(!basic.checkValidity()||!fine.checkValidity()||total>1000000)throw Error('请核对张数和金额');
-    if(!rates.base&&!basicCount&&!fineCount)throw Error('请至少选择一张普修或精修');
-    return {base:rates.base,basic:rates.basic,fine:rates.fine,basicCount,fineCount,total};
+    const basicCount=basic?Number(basic.value):0,fineCount=fine?Number(fine.value):0;
+    if(people&&!people.checkValidity())throw Error('请填写正确的拍摄人数');
+    const n=people?Number(people.value):1;
+    const shoot=n===1?Math.round(rates.base*100):Math.round(rates.duo*100)+(n-2)*Math.round(rates.extraPerson*100);
+    const total=(shoot+basicCount*Math.round(rates.basic*100)+fineCount*Math.round(rates.fine*100))/100;
+    if((basic&&(!basic.checkValidity()||!fine.checkValidity()))||total>1000000)throw Error('请核对张数和金额');
+    if(!shoot&&!basicCount&&!fineCount&&basic)throw Error('请至少选择一张普修或精修');
+    return {...rates,...(people?{people:n,shootFee:shoot/100}:{}),basicCount,fineCount,total};
   };
   fields.oninput=()=>{
-    try{bill.textContent='基础拍摄费 ¥'+rates.base+' · 合计 ¥'+read().total.toFixed(2);}
+    try{const p=read();bill.textContent='拍摄费 ¥'+(p.shootFee??p.base)+' · 合计 ¥'+p.total.toFixed(2);}
     catch(e){bill.textContent=e.message;}
   };
   fields.oninput();return read;
@@ -1124,10 +1158,11 @@ function showPhotoDetail(o,group){
   const p=o.photos;
   if(!p)return;
   const box=document.createElement('div');box.className='detail-group';
-  box.innerHTML=row('基础拍摄费','¥'+p.base)+row('普修',p.basicCount+' 张 × ¥'+p.basic)+row('精修',p.fineCount+' 张 × ¥'+p.fine)+row('原价合计','¥'+p.total.toFixed(2));
+  box.innerHTML=(p.people?row('拍摄人数',p.people+' 人')+row('拍摄费','¥'+p.shootFee):row('基础拍摄费','¥'+p.base))+
+    (p.retouch===false?'':row('普修',p.basicCount+' 张 × ¥'+p.basic)+row('精修',p.fineCount+' 张 × ¥'+p.fine))+row('原价合计','¥'+p.total.toFixed(2));
   if(!o.cancelled){
     const change=document.createElement('button');change.type='button';change.id='editPhotoCount';
-    change.className='desktop-button';change.textContent='调整修图张数';
+    change.className='desktop-button';change.textContent=p.people?(p.retouch?'调整人数与修图张数':'调整拍摄人数'):'调整修图张数';
     change.onclick=()=>editPhotoCount(o);box.appendChild(change);
   }
   group.before(box);
@@ -1136,20 +1171,21 @@ function editPhotoCount(o){
   ensureDesktopEditor();
   const eventId=currentViewEvent().id,modal=$('desktopEditor'),error=$('editorError');
   const fixed=o.paid||o.payment?.mode!=='normal'||o.payment.status==='paid';
+  const editLabel=o.photos.people?(o.photos.retouch?'调整人数与修图张数':'调整拍摄人数'):'调整修图张数';
   let draft=o.photos;
   $('detailModal').classList.remove('show');
   function show(){
-    error.textContent='';$('editorTitle').textContent='调整修图张数';
+    error.textContent='';$('editorTitle').textContent=editLabel;
     $('editorBody').innerHTML='<p class="editor-context">'+esc(o.cn)+' · 按下单时的单价计算</p><div id="photoEdit"></div><p class="editor-context">'+
-      (fixed?'本单已结清或有优惠。修改张数只更新原价，已登记的金额保持不变。':'保存后同步更新应收金额，已收定金保持不变。')+'</p>';
+      (fixed?'本单已结清或有优惠。本次只更新原价，已登记的金额保持不变。':'保存后同步更新应收金额，已收定金保持不变。')+'</p>';
     const read=photoInputs($('photoEdit'),o.photos,draft);
     $('editorActions').innerHTML='<button type="button" id="editorCancel">取消</button><button type="button" id="editorNext" class="primary">下一步</button>';
     $('editorCancel').onclick=()=>modal.classList.remove('show');
     $('editorNext').onclick=()=>{
       try{draft=read();}catch(e){error.textContent=e.message;return;}
       error.textContent='';
-      $('editorTitle').textContent='确认调整修图张数';
-      $('editorBody').innerHTML='<div class="confirm-change">'+row('原张数',orderPhotoText(o.photos))+row('修改后',orderPhotoText(draft))+row('原价合计','¥'+draft.total.toFixed(2))+row(fixed?'本单金额不变':'调整后应收','¥'+(fixed?o.payment.amount:draft.total).toFixed(2))+(o.payment.status==='deposit'?row('已收定金','¥'+o.payment.depositAmount):'')+'</div>';
+      $('editorTitle').textContent='确认'+editLabel;
+      $('editorBody').innerHTML='<div class="confirm-change">'+row('调整前',orderPhotoText(o.photos))+row('修改后',orderPhotoText(draft))+row('原价合计','¥'+draft.total.toFixed(2))+row(fixed?'本单金额不变':'调整后应收','¥'+(fixed?o.payment.amount:draft.total).toFixed(2))+(o.payment.status==='deposit'?row('已收定金','¥'+o.payment.depositAmount):'')+'</div>';
       $('editorActions').innerHTML='<button type="button" id="editorBack">返回修改</button><button type="button" id="editorSave" class="primary">确认保存</button>';
       $('editorBack').onclick=show;
       $('editorSave').onclick=async()=>{
@@ -1599,7 +1635,7 @@ editPayment=function(item,isRecord=false){
       if(status==='deposit'&&(!Number.isFinite(depositAmount)||depositAmount<=0||depositAmount>amount)){$('editorError').textContent='定金须大于 0 且不超过本单金额';return;}
       draft={...draft,mode,status,amount,reason:mode==='discount'?reason:'',proof:mode==='discount'?draft.proof:null,depositAmount};
       $('editorTitle').textContent='确认收款修改';$('editorError').textContent='';
-      $('editorBody').innerHTML='<p class="editor-context">'+esc(ev.name+' · '+item.cn)+'</p><div class="confirm-change">'+row('原标注',esc(original))+row('价格类型',({normal:item.photos?'按张收费':'正常单价',free:'免单',discount:'优惠价'}[mode]))+row('本单金额','¥'+amount)+row('收款进度',({paid:amount===0?'免单':'已付款',deposit:'已付定金',unpaid:'未付款'}[status]))+(status==='deposit'?row('已收定金','¥'+depositAmount):'')+(reason&&mode==='discount'?row('优惠原因',esc(reason)):'')+(draft.proof?row('凭证',esc(draft.proof.name)):'')+'</div>';
+      $('editorBody').innerHTML='<p class="editor-context">'+esc(ev.name+' · '+item.cn)+'</p><div class="confirm-change">'+row('原标注',esc(original))+row('价格类型',({normal:item.photos?.people?'按人数收费':item.photos?'按张收费':'正常单价',free:'免单',discount:'优惠价'}[mode]))+row('本单金额','¥'+amount)+row('收款进度',({paid:amount===0?'免单':'已付款',deposit:'已付定金',unpaid:'未付款'}[status]))+(status==='deposit'?row('已收定金','¥'+depositAmount):'')+(reason&&mode==='discount'?row('优惠原因',esc(reason)):'')+(draft.proof?row('凭证',esc(draft.proof.name)):'')+'</div>';
       $('editorActions').innerHTML='<button type="button" id="editorBack">返回修改</button><button type="button" class="primary" id="editorSave">确认保存</button>';$('editorBack').onclick=form;
       $('editorSave').onclick=async()=>{const b=$('editorSave');b.disabled=true;try{const j=await scopedDesktopApi('/admin/api/payment-record',{...target,payment:draft},ev.id);if(!j.ok)throw Error(j.error||'保存失败');modal.classList.remove('show');await refresh();}catch(e){$('editorError').textContent=e.message;b.disabled=false;}};
     };
@@ -1608,7 +1644,7 @@ editPayment=function(item,isRecord=false){
   form();
 };
 const pricingBaseShowDetail=showDetail;
-showDetail=function(o){pricingBaseShowDetail(o);if(!desktopQuery.matches)return;if(currentViewEvent().status!=='active')$('detailActions').querySelector('.danger')?.remove();const state=paymentState(o);const group=$('detailBody').querySelectorAll('.detail-group')[1];group.innerHTML=row('来源',o.manual?'手动登记':'线上预约')+row('提交时间',esc(chinaDateTime(o.createdAt)))+row('支付状态','<span class="status-pill '+state.kind+'">'+esc(state.label)+'</span>')+(o.payment?row('价格类型',({normal:o.photos?'按张收费':'正常单价',free:'免单',discount:'优惠价'}[o.payment.mode]))+row('本单金额','¥'+esc(o.payment.amount))+(o.payment.status==='deposit'?row('已收定金','¥'+esc(o.payment.depositAmount)):'')+(o.payment.reason?row('优惠原因',esc(o.payment.reason)):''):typeof o.amount==='number'?row('支付金额','¥'+esc(o.amount)):'')+row('登记日期',esc(chinaDateTime(o.payment?.updatedAt||o.paidAt)))+showEvidence(o.payment);showPhotoDetail(o,group);};
+showDetail=function(o){pricingBaseShowDetail(o);if(!desktopQuery.matches)return;if(currentViewEvent().status!=='active')$('detailActions').querySelector('.danger')?.remove();const state=paymentState(o);const group=$('detailBody').querySelectorAll('.detail-group')[1];group.innerHTML=row('来源',o.manual?'手动登记':'线上预约')+row('提交时间',esc(chinaDateTime(o.createdAt)))+row('支付状态','<span class="status-pill '+state.kind+'">'+esc(state.label)+'</span>')+(o.payment?row('价格类型',({normal:o.photos?.people?'按人数收费':o.photos?'按张收费':'正常单价',free:'免单',discount:'优惠价'}[o.payment.mode]))+row('本单金额','¥'+esc(o.payment.amount))+(o.payment.status==='deposit'?row('已收定金','¥'+esc(o.payment.depositAmount)):'')+(o.payment.reason?row('优惠原因',esc(o.payment.reason)):''):typeof o.amount==='number'?row('支付金额','¥'+esc(o.amount)):'')+row('登记日期',esc(chinaDateTime(o.payment?.updatedAt||o.paidAt)))+showEvidence(o.payment);showPhotoDetail(o,group);};
 showRecordDetail=function(r){
   desktopDetailRecordIndex=DATA.records.indexOf(r);
   $('detailModal').querySelector('.modal-content').classList.add('desktop-detail');
@@ -1671,7 +1707,35 @@ function savedEventDraft(event,price){
     const times=[...(event.daySlots?.[day]??event.slots??[])].sort();
     return {iso:isoDates[i],start:times[0]?.split('-')[0]||'',end:times.at(-1)?.split('-')[1]||'',originalDay:day};
   });
-  return {...event.publicConfig,name:event.name,isoDates,start,end,duration,price,days,billing:event.rates?'photo':'flat',...event.rates};
+  return {...event.publicConfig,name:event.name,isoDates,start,end,duration,price,days,billing:event.rates?(event.rates.duo!==undefined?'group':'photo'):'flat',...event.rates};
+}
+async function encodePoster(file){
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>20*1024*1024)throw Error('请选择 20 MB 以内的 JPG、PNG 或 WebP 图片。');
+  const image=new Image(),url=URL.createObjectURL(file);
+  try{
+    image.src=url;
+    await image.decode().catch(()=>{throw Error('无法读取图片，请重新选择。');});
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    let scale=Math.min(1,3000/Math.max(image.naturalWidth,image.naturalHeight));
+    for(let i=0;i<5;i++){
+      canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+      canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',i===0 ? .92 : .86));
+      if(blob&&blob.size<=1048576){
+        const value=await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result);
+          reader.onerror=()=>reject(Error('读取接单图失败，请重新选择。'));
+          reader.readAsDataURL(blob);
+        });
+        return {value,src:URL.createObjectURL(blob)};
+      }
+      scale*=.82;
+    }
+    throw Error('图片过大，请缩小后重试。');
+  }finally{URL.revokeObjectURL(url);}
 }
 function openEventBuilder(editing){
   const expectedPrice=DATA?.config?.price??editing?.price??0;
@@ -1682,11 +1746,14 @@ function openEventBuilder(editing){
   else try{draft={...draft,...JSON.parse(localStorage.getItem(eventDraftKey)||'{}')};}catch{}
   draft.billing=draft.billing||'flat';
   draft.base=draft.base??0;
+  draft.retouch=draft.retouch??false;
+  const posters=(editing?.posters||[]).map(id=>({value:id,src:'/admin/api/poster?'+new URLSearchParams({ev:editing.id,id})}));
+  let picking=false;
   if(!draft.days)draft.days=draft.isoDates.map(iso=>({iso,start:draft.start,end:draft.end}));
   const expectedActiveId=EVENTS.find(e=>e.status==='active')?.id||null;
   let requestId=crypto.randomUUID(),pending=false;
   let modal=$('eventBuilder');if(!modal){modal=document.createElement('div');modal.id='eventBuilder';modal.className='modal';document.body.appendChild(modal);}
-  modal.innerHTML='<div class="modal-mask"></div><section class="modal-content event-builder" role="dialog" aria-modal="true" aria-labelledby="eventBuilderTitle"><div class="builder-head"><div class="builder-intro"><h4 id="eventBuilderTitle">新开一届</h4><p>设置本届预约内容，确认后同步客人页面。</p></div><h4 class="builder-preview-title" id="builderPreviewTitle">客人页面实时预览</h4><button type="button" class="builder-close" aria-label="关闭并保留草稿">×</button></div><div class="builder-tabs"><button type="button" class="on" data-pane="settings">填写设置</button><button type="button" data-pane="preview">客人预览</button></div><div class="builder-layout"><form id="eventSettings" class="builder-settings"><h5>漫展与排期</h5><label>漫展名称<input name="name" maxlength="40" placeholder="例如：27春典" required></label><div class="builder-label">拍摄日期</div><div id="builderDates"></div><button type="button" id="builderAddDate" class="builder-secondary">＋ 添加一天</button><label>每单时长（分钟）<input name="duration" type="number" min="5" max="240" step="5" required></label><h5>收费设置</h5><label>收费方式<select name="billing"><option value="flat">按单收费</option><option value="photo">按张收费</option></select></label><label id="flatPrice">正常单价（元）<input name="price" type="number" min="0" max="1000000" step="0.01" required></label><div id="photoRates" hidden><label>基础拍摄费（元，可填 0）<input name="base" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" placeholder="0"></label><div class="two-fields"><label>普修（元 / 张）<input name="basic" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" required></label><label>精修（元 / 张）<input name="fine" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" required></label></div></div><h5>客人看到的内容</h5><label>页面说明<input name="subtitle" maxlength="150"></label><label>拍摄地点<input name="location" maxlength="150"></label><label>拍摄设备<input name="equipment" maxlength="150"></label><label>灯光设备<input name="lighting" maxlength="150"></label><label>迟到说明<textarea name="late" maxlength="1000"></textarea></label><label>补充须知<textarea name="extra" maxlength="1000" placeholder="例如集合方式、双人拍摄说明"></textarea></label><label>客人填写备注时的提示<textarea name="remarkHint" maxlength="200"></textarea></label><h5>提交后的联系与付款信息</h5><label>摄影 CN<input name="photographer" maxlength="40"></label><label>联系电话<input name="phone" type="tel" maxlength="30"></label><label>微信号<input name="wechat" maxlength="80"></label><label>支付宝<input name="alipay" maxlength="80"></label><label>付款说明<textarea name="paymentNote" maxlength="1000"></textarea></label></form><div class="builder-preview"><iframe id="eventPreview" title="本届客人预约页面预览" src="/?event-preview=1"></iframe></div></div><div id="builderConfirm" hidden></div><p id="builderError" role="alert"></p><div class="builder-footer"><span id="builderDraftStatus">草稿仅保存在本机</span><button type="button" id="builderNext" class="primary">预览并确认</button></div></section>';
+  modal.innerHTML='<div class="modal-mask"></div><section class="modal-content event-builder" role="dialog" aria-modal="true" aria-labelledby="eventBuilderTitle"><div class="builder-head"><div class="builder-intro"><h4 id="eventBuilderTitle">新开一届</h4><p>设置本届预约内容，确认后同步客人页面。</p></div><h4 class="builder-preview-title" id="builderPreviewTitle">客人页面实时预览</h4><button type="button" class="builder-close" aria-label="关闭并保留草稿">×</button></div><div class="builder-tabs"><button type="button" class="on" data-pane="settings">填写设置</button><button type="button" data-pane="preview">客人预览</button></div><div class="builder-layout"><form id="eventSettings" class="builder-settings"><section class="builder-section"><h5>漫展与排期</h5><label>漫展名称<input name="name" maxlength="40" placeholder="例如：27春典" required></label><div class="builder-label">拍摄日期</div><div id="builderDates"></div><button type="button" id="builderAddDate" class="builder-secondary">＋ 添加一天</button><label>每单时长（分钟）<input name="duration" type="number" min="5" max="240" step="5" required></label></section><section class="builder-section"><h5>收费设置</h5><label>收费方式<select name="billing"><option value="flat">按单收费</option><option value="group">按人数收费</option><option value="photo">按张收费</option></select></label><label id="flatPrice">正常单价（元）<input name="price" type="number" min="0" max="1000000" step="0.01" required></label><div id="photoRates" hidden><label><span id="baseLabel">基础拍摄费（元，可填 0）</span><input name="base" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" placeholder="0"></label><div id="groupRates" hidden><div class="two-fields"><label>双人总价（元）<input name="duo" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" required></label><label>每多一人（元）<input name="extraPerson" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" required></label></div><p class="group-tip">从第 3 人起，在双人总价上按人数加收。</p><label class="rate-switch"><input type="checkbox" id="retouchToggle">另收普修、精修费用</label></div><div id="retouchRates" class="two-fields"><label>普修（元 / 张）<input name="basic" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" required></label><label>精修（元 / 张）<input name="fine" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" required></label></div></div></section><section class="builder-section"><h5>客人看到的内容</h5><label>页面说明<input name="subtitle" maxlength="150"></label><label>拍摄地点<input name="location" maxlength="150"></label><label>拍摄设备<input name="equipment" maxlength="150"></label><label>灯光设备<input name="lighting" maxlength="150"></label><label>迟到说明<textarea name="late" maxlength="1000"></textarea></label><label>补充须知<textarea name="extra" maxlength="1000" placeholder="例如集合方式、双人拍摄说明"></textarea></label><label>客人填写备注时的提示<textarea name="remarkHint" maxlength="200"></textarea></label></section><section class="builder-section"><h5>提交后的联系与付款信息</h5><label>摄影 CN<input name="photographer" maxlength="40"></label><label>联系电话<input name="phone" type="tel" maxlength="30"></label><label>微信号<input name="wechat" maxlength="80"></label><label>支付宝<input name="alipay" maxlength="80"></label><label>付款说明<textarea name="paymentNote" maxlength="1000"></textarea></label></section><section class="builder-section"><h5>接单条</h5><p class="poster-hint">可上传 4 张宣传图，按顺序展示在预约页末尾。客人可点开看大图。图片不存入草稿，确认后上传。</p><div id="posterGrid" class="poster-grid"></div><input type="file" id="posterFiles" accept="image/jpeg,image/png,image/webp" multiple hidden><button type="button" class="builder-secondary" id="addPosters">＋ 上传接单图</button><p id="posterNotice" role="alert"></p></section></form><div class="builder-preview"><iframe id="eventPreview" title="本届客人预约页面预览" src="/?event-preview=1"></iframe></div></div><div id="builderConfirm" hidden></div><p id="builderError" role="alert"></p><div class="builder-footer"><span id="builderDraftStatus">草稿仅保存在本机</span><button type="button" id="builderNext" class="primary">预览并确认</button></div></section>';
   const form=$('eventSettings'),frame=$('eventPreview');
   if(editing){
     $('eventBuilderTitle').textContent='修改本届订单情况';
@@ -1696,16 +1763,25 @@ function openEventBuilder(editing){
     if(unscheduled)form.elements.duration.required=false;
   }
   const persist=()=>{if(editing)return;try{localStorage.setItem(eventDraftKey,JSON.stringify(draft));$('builderDraftStatus').textContent='草稿已保存到本机';}catch{$('builderDraftStatus').textContent='草稿暂存于当前窗口';}};
-  const close=()=>{if(pending)return;persist();modal.classList.remove('show');};
+  const close=()=>{if(pending||picking)return;releasePosters();persist();modal.classList.remove('show');};
   modal.querySelector('.modal-mask').onclick=close;modal.querySelector('.builder-close').onclick=close;
   form.onsubmit=e=>e.preventDefault();
   for(const input of form.querySelectorAll('[name]'))input.value=draft[input.name]??'';
+  $('retouchToggle').checked=draft.retouch;
   function pricingMode(){
-    const photo=form.elements.billing.value==='photo';
-    $('photoRates').hidden=!photo;
-    $('flatPrice').hidden=photo;
-    form.elements.price.disabled=photo;
-    for(const k of ['basic','fine','base'])form.elements[k].disabled=!photo;
+    const mode=form.elements.billing.value,group=mode==='group',flat=mode==='flat';
+    draft.retouch=$('retouchToggle').checked;
+    const retouch=mode==='photo'||(group&&draft.retouch);
+    $('photoRates').hidden=flat;
+    $('flatPrice').hidden=!flat;
+    $('groupRates').hidden=!group;
+    $('baseLabel').textContent=group?'单人价（元）':'基础拍摄费（元，可填 0）';
+    $('retouchRates').hidden=!retouch;
+    form.elements.base.required=group;
+    form.elements.base.disabled=flat;
+    form.elements.price.disabled=!flat;
+    for(const k of ['duo','extraPerson'])form.elements[k].disabled=!group;
+    for(const k of ['basic','fine'])form.elements[k].disabled=!retouch;
   }
   function collect(){
     pricingMode();
@@ -1749,10 +1825,50 @@ function openEventBuilder(editing){
     const shootDates=Object.fromEntries(days.map((d,i)=>[dates[i],d.iso]));
     const daySlots=Object.fromEntries(days.map((d,i)=>[dates[i],dayTimes(d)]));
     const slots=daySlots[dates[0]]||[];
-    const rates=draft.billing==='photo'?{base:Number(draft.base),basic:Number(draft.basic),fine:Number(draft.fine)}:null;
-    return {name:draft.name.trim()||'新一届漫展',year:Number(days[0]?.iso.slice(0,4)),dates,slots,shootDates,daySlots:slots.length?daySlots:null,rates,price:Number(draft.price||0),publicConfig:Object.fromEntries(['subtitle','location','equipment','lighting','late','extra','remarkHint','photographer','phone','wechat','alipay','paymentNote'].map(k=>[k,draft[k]||'']))};
+    const group=draft.billing==='group',retouch=!group||draft.retouch;
+    const rates=draft.billing==='flat'?null:{base:Number(draft.base),basic:retouch?Number(draft.basic):0,fine:retouch?Number(draft.fine):0,
+      ...(group?{duo:Number(draft.duo),extraPerson:Number(draft.extraPerson),retouch}:{})};
+    return {name:draft.name.trim()||'新一届漫展',year:Number(days[0]?.iso.slice(0,4)),dates,slots,shootDates,daySlots:slots.length?daySlots:null,rates,posters:posters.map(p=>p.value),price:Number(draft.price||0),publicConfig:Object.fromEntries(['subtitle','location','equipment','lighting','late','extra','remarkHint','photographer','phone','wechat','alipay','paymentNote'].map(k=>[k,draft[k]||'']))};
   }
-  function sendPreview(){frame.contentWindow?.postMessage({type:'photo-booking-event-preview',event:eventValue()},location.origin);}
+  function sendPreview(){
+    const event=eventValue();
+    delete event.posters;
+    event.posterPreview=posters.map(p=>p.src);
+    frame.contentWindow?.postMessage({type:'photo-booking-event-preview',event},location.origin);
+  }
+  function releasePosters(){
+    for(const p of posters)if(p.src.startsWith('blob:'))URL.revokeObjectURL(p.src);
+  }
+  function renderPosters(){
+    const grid=$('posterGrid');grid.replaceChildren();
+    posters.forEach((poster,i)=>{
+      const item=document.createElement('div');item.className='poster-thumb';
+      const img=new Image();img.src=poster.src;img.alt='接单图 '+(i+1);
+      const remove=document.createElement('button');remove.type='button';remove.disabled=picking;
+      remove.setAttribute('aria-label','移除接单图 '+(i+1));
+      remove.onclick=()=>{if(poster.src.startsWith('blob:'))URL.revokeObjectURL(poster.src);posters.splice(i,1);$('posterNotice').textContent='';renderPosters();sendPreview();};
+      item.append(img,remove);grid.append(item);
+    });
+    $('addPosters').textContent=picking?'正在处理图片…':(posters.length===4?'已满 4 张':'＋ 上传接单图 · '+posters.length+' / 4');
+    $('addPosters').disabled=picking||posters.length>=4;
+    $('builderNext').disabled=picking;
+  }
+  const fileInput=$('posterFiles');
+  $('addPosters').onclick=()=>fileInput.click();
+  fileInput.onchange=async()=>{
+    const files=[...fileInput.files];fileInput.value='';
+    const notice=$('posterNotice');notice.textContent='';
+    if(!files.length||picking)return;
+    if(files.length+posters.length>4){notice.textContent='每届最多 4 张，还可选择 '+(4-posters.length)+' 张。';return;}
+    picking=true;renderPosters();
+    const added=[];
+    try{
+      for(const file of files)added.push(await encodePoster(file));
+      posters.push(...added);sendPreview();
+    }catch(e){for(const p of added)URL.revokeObjectURL(p.src);notice.textContent=e.message;}
+    finally{picking=false;renderPosters();}
+  };
+  renderPosters();
   frame.onload=sendPreview;
   form.addEventListener('input',collect);
   form.addEventListener('change',e=>{if(e.target.matches('select,[type=date],[type=time]'))collect();});
@@ -1774,6 +1890,7 @@ function openEventBuilder(editing){
   }
   tabs.forEach(tab=>tab.onclick=()=>{selectPane(tab.dataset.pane);sendPreview();});
   $('builderNext').onclick=()=>{
+    if(picking)return;
     collect();$('builderError').textContent='';selectPane('settings');
     if(!form.reportValidity())return;
     const ev=eventValue();
@@ -1791,7 +1908,11 @@ function openEventBuilder(editing){
       const times=ev.daySlots?.[day];
       return row(esc(ev.shootDates[day]),times?esc(times[0].slice(0,5)+'–'+times.at(-1).slice(-5)+' · '+times.length+' 个时段'):'未记录');
     }).join('')+(ev.slots.length?row('每单时长',esc(draft.duration)+' 分钟'):'');
-    const priceRows=ev.rates?row('基础拍摄费','¥'+ev.rates.base)+row('普修','¥'+ev.rates.basic+' / 张')+row('精修','¥'+ev.rates.fine+' / 张'):row('每单价格','¥'+ev.price);
+    const r=ev.rates;
+    const priceRows=(!r?row('每单价格','¥'+ev.price):
+      (r.duo===undefined?row('基础拍摄费','¥'+r.base):row('单人价','¥'+r.base)+row('双人总价','¥'+r.duo)+row('第三人起每人','+¥'+r.extraPerson))+
+      (r.retouch===false?'':row('普修','¥'+r.basic+' / 张')+row('精修','¥'+r.fine+' / 张')))+
+      (posters.length?row('接单条',posters.length+' 张'):'');
     modal.classList.add('confirming');$('builderConfirm').hidden=false;
     if(editing){
       const summary=editing.status==='archived'?'本届保持归档，不会重新开放预约。':'修改将同步到本届客人预约页，原预约链接继续有效。';
@@ -1804,7 +1925,7 @@ function openEventBuilder(editing){
         ?await scopedDesktopApi('/admin/api/event-update',{...ev,eventId:editing.id,expected:editing,expectedPrice},editing.id)
         :await scopedDesktopApi('/admin/api/event-publish',{...ev,requestId,expectedActiveId},expectedActiveId);
       if(!result.ok)throw Error(result.error||(editing?'保存失败，请重试':'发布失败，草稿已保留'));
-      if(!editing)try{localStorage.removeItem(eventDraftKey);}catch{}
+      releasePosters();if(!editing)try{localStorage.removeItem(eventDraftKey);}catch{}
       modal.classList.remove('show');
       yearExpansion.set(eventYear(result.event),true);CUR_EV=result.event;desktopDate='';DATES=CUR_EV.dates;curDate=DATES[0];SLOT_TIMES=CUR_EV.slots||[];$('pageMain').classList.add('show');$('pageOrders').classList.remove('show');
       await loadEvents();await refresh();}catch(e){$('builderError').textContent=e.message;b.disabled=false;b.textContent='重试同步';}finally{pending=false;}};
@@ -1853,7 +1974,7 @@ async function openAppSettings(){
   const hints={email:'通过 Resend 发信。请填写 API Key、已验证域名下的发件地址和收件邮箱；QQ、163 等邮箱可作为收件地址。',webhook:'填写接收 JSON 消息的 HTTPS 地址。可选填 Bearer Token。',wecom:'填写企业微信群机器人的 Webhook 地址。',feishu:'填写飞书自定义机器人的 Webhook 地址。如启用关键词校验，请允许“拍摄排单”；暂不支持签名校验。',telegram:'填写你自己的 Bot Token 与接收消息的 Chat ID，先在 Telegram 启动机器人或将其加入群组。'};
   function renderForm(){
    $('settingsError').textContent='';const ev=currentViewEvent();
-   $('settingsContent').innerHTML='<section class="settings-section"><h3>价格设置</h3><button type="button" class="settings-price" id="settingsPrice" '+(!ev?'disabled':'')+'><span>'+esc(ev?.name||'先创建第一届拍摄安排')+'</span><strong>'+(ev?(ev.rates?'按张收费':'¥'+esc(String(DATA?.config?.price??ev.price??0)))+' <span aria-hidden="true">›</span>':'')+'</strong></button></section><section class="settings-section"><div class="settings-switch-row"><div><h3>脚本值守</h3><p>新消息自动通知，关闭网页也能继续运行。</p></div><label class="settings-toggle"><input type="checkbox" id="watchEnabled" role="switch" aria-label="开启脚本值守" '+(draft.enabled?'checked':'')+'><span></span></label></div><div id="watchFields" '+(!draft.enabled?'hidden':'')+'><label class="settings-label" for="watchChannel">通知渠道</label><select id="watchChannel"><option value="">请选择渠道</option>'+Object.entries(names).map(([v,n])=>'<option value="'+v+'" '+(draft.channel===v?'selected':'')+'>'+n+'</option>').join('')+'</select><p class="settings-hint" id="channelHint"></p><div id="watchCredentials"></div><div class="settings-events"><span class="settings-label">提醒事项</span>'+[['booking','新预约'],['cancel','取消预约'],['payment','客人付款通知']].map(([v,n])=>'<label><input type="checkbox" name="watchEvent" value="'+v+'" '+(draft.events.includes(v)?'checked':'')+'>'+n+'</label>').join('')+'</div><p class="settings-hint">客人的付款通知仍需你核对，不会自动标记为已收款。只通知开启后的新消息。</p></div></section><section class="settings-status"><span>运行状态</span><strong>'+(!original.enabled?'未开启':data.pending?'有 '+data.pending+' 条待发送':'已开启，等待新消息')+'</strong>'+(data.status.lastSuccess?'<p>'+ (original.channel==='email'?'最近邮件提交成功：':'最近发送成功：')+esc(chinaDateTime(data.status.lastSuccess))+'</p>':'')+(data.status.lastError?'<p class="settings-warning">'+esc(data.status.lastError)+'</p>':'')+((data.status.failed||data.status.dropped)?'<p>累计发送失败 '+(data.status.failed||0)+' 条 · 队列溢出 '+(data.status.dropped||0)+' 条</p>':'')+'</section><div class="settings-actions"><button type="button" id="watchTest" '+(!original.enabled?'disabled':'')+'>测试已保存渠道</button><button type="button" class="primary" id="watchSave">预览并确认</button></div>';
+   $('settingsContent').innerHTML='<section class="settings-section"><h3>价格设置</h3><button type="button" class="settings-price" id="settingsPrice" '+(!ev?'disabled':'')+'><span>'+esc(ev?.name||'先创建第一届拍摄安排')+'</span><strong>'+(ev?(ev.rates?(ev.rates.duo!==undefined?'按人数收费':'按张收费'):'¥'+esc(String(DATA?.config?.price??ev.price??0)))+' <span aria-hidden="true">›</span>':'')+'</strong></button></section><section class="settings-section"><div class="settings-switch-row"><div><h3>脚本值守</h3><p>新消息自动通知，关闭网页也能继续运行。</p></div><label class="settings-toggle"><input type="checkbox" id="watchEnabled" role="switch" aria-label="开启脚本值守" '+(draft.enabled?'checked':'')+'><span></span></label></div><div id="watchFields" '+(!draft.enabled?'hidden':'')+'><label class="settings-label" for="watchChannel">通知渠道</label><select id="watchChannel"><option value="">请选择渠道</option>'+Object.entries(names).map(([v,n])=>'<option value="'+v+'" '+(draft.channel===v?'selected':'')+'>'+n+'</option>').join('')+'</select><p class="settings-hint" id="channelHint"></p><div id="watchCredentials"></div><div class="settings-events"><span class="settings-label">提醒事项</span>'+[['booking','新预约'],['cancel','取消预约'],['payment','客人付款通知']].map(([v,n])=>'<label><input type="checkbox" name="watchEvent" value="'+v+'" '+(draft.events.includes(v)?'checked':'')+'>'+n+'</label>').join('')+'</div><p class="settings-hint">客人的付款通知仍需你核对，不会自动标记为已收款。只通知开启后的新消息。</p></div></section><section class="settings-status"><span>运行状态</span><strong>'+(!original.enabled?'未开启':data.pending?'有 '+data.pending+' 条待发送':'已开启，等待新消息')+'</strong>'+(data.status.lastSuccess?'<p>'+ (original.channel==='email'?'最近邮件提交成功：':'最近发送成功：')+esc(chinaDateTime(data.status.lastSuccess))+'</p>':'')+(data.status.lastError?'<p class="settings-warning">'+esc(data.status.lastError)+'</p>':'')+((data.status.failed||data.status.dropped)?'<p>累计发送失败 '+(data.status.failed||0)+' 条 · 队列溢出 '+(data.status.dropped||0)+' 条</p>':'')+'</section><div class="settings-actions"><button type="button" id="watchTest" '+(!original.enabled?'disabled':'')+'>测试已保存渠道</button><button type="button" class="primary" id="watchSave">预览并确认</button></div>';
    $('settingsPrice').onclick=()=>{modal.classList.remove('show');editEventPrice();};
    $('watchEnabled').onchange=e=>{draft.enabled=e.target.checked;$('watchFields').hidden=!draft.enabled;};
    function credentials(){

@@ -1,4 +1,4 @@
-import { readStored, prepareImages, commitImages, cleanImages, imageMaintenance } from './image-storage.js';
+import { imageDigest, readStored, prepareImages, commitImages, cleanImages, imageMaintenance } from './image-storage.js';
 import { enforceCommitQuota } from '../quota.js';
 // Request handlers shared by the production entrypoint and integration tests.
 import { watchRoute, watchStage, watchCommit, watchAlarm } from './watch-runtime.js';
@@ -9,21 +9,28 @@ const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const amount=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1000000&&Math.abs(v*100-Math.round(v*100))<1e-6;
 export const slotsForDay=(event,day)=>event.daySlots?.[day]??event.slots??[];
 function validRates(r){
- return r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).length===3&&['base','basic','fine'].every(k=>amount(r[k]));
+ if(!r||typeof r!=='object'||Array.isArray(r)||!['base','basic','fine'].every(k=>amount(r[k])))return false;
+ if(Object.keys(r).length===3)return true;
+ return Object.keys(r).length===6&&amount(r.duo)&&amount(r.extraPerson)&&typeof r.retouch==='boolean'&&
+  (r.retouch||(!r.basic&&!r.fine));
 }
 function quote(rates,counts){
  const {basicCount,fineCount}=counts||{};
  if(![basicCount,fineCount].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=9999))throw Error('修图张数须为 0 到 9999 之间的整数。');
- if(!basicCount&&!fineCount&&!rates.base)throw Error('请至少选择一张普修或精修。');
- const {base,basic,fine}=rates;
- const total=(Math.round(base*100)+basicCount*Math.round(basic*100)+fineCount*Math.round(fine*100))/100;
- if(!amount(total))throw Error('请核对修图张数和金额。');
- return {base,basic,fine,basicCount,fineCount,total};
+ const {base,basic,fine,duo,extraPerson,retouch}=rates,people=counts.people;
+ const group=duo!==undefined;
+ if(group&&(!Number.isInteger(people)||people<1||people>9999))throw Error('请填写正确的拍摄人数。');
+ if(retouch===false&&(basicCount||fineCount))throw Error('本届未开启额外修图收费。');
+ const shoot=group&&people>1?Math.round(duo*100)+(people-2)*Math.round(extraPerson*100):Math.round(base*100);
+ if(!basicCount&&!fineCount&&!shoot&&retouch!==false)throw Error('请至少选择一张普修或精修。');
+ const total=(shoot+basicCount*Math.round(basic*100)+fineCount*Math.round(fine*100))/100;
+ if(!amount(total))throw Error('请核对人数、修图张数和金额。');
+ return {base,basic,fine,...(group?{duo,extraPerson,retouch,people,shootFee:shoot/100}:{}),basicCount,fineCount,total};
 }
 // Prices come from the saved event, never from a customer-supplied total.
 export function priceBooking(event,data,order){
  if(!event.rates&&!data.photos)return;
- if(!event.rates||!['base','basic','fine'].every(k=>data.photos?.[k]===event.rates[k]))
+ if(!event.rates||!['base','duo','extraPerson','retouch','basic','fine'].every(k=>data.photos?.[k]===event.rates[k]))
   throw Error('收费方式或单价已更新，请刷新后核对。');
  order.photos=quote(event.rates,data.photos);
  order.amount=order.photos.total;
@@ -60,8 +67,48 @@ function validateEvent(d,allowEmptySlots=false){
  const limits={subtitle:150,location:150,equipment:150,lighting:150,late:1000,extra:1000,remarkHint:200,photographer:40,phone:30,wechat:80,alipay:80,paymentNote:1000};
  if(!d.publicConfig||typeof d.publicConfig!=='object'||Array.isArray(d.publicConfig)||Object.entries(d.publicConfig).some(([k,v])=>!Object.hasOwn(limits,k)||typeof v!=='string'||v.length>limits[k]))throw Error('客人页面设置无效');
 }
+// Only poster slots are addressable. Keep customer files and payment proofs private.
+async function servePoster(url,env,admin){
+ const ev=(await read(env,'events',[])).find(e=>e.id===url.searchParams.get('ev'));
+ const id=url.searchParams.get('id'),index=ev?.posters?.indexOf(id)??-1;
+ if(index<0||(!admin&&ev.status!=='active'))return reply({ok:false},404);
+ const bytes=await env.PAIDAN_KV.get('e:'+ev.id+'/poster:'+index,{type:'arrayBuffer'});
+ if(!bytes||await imageDigest(bytes)!==id)return reply({ok:false},404);
+ return new Response(bytes,{headers:{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}});
+}
+// A submission may keep an existing slot or supply a new, browser-encoded JPEG.
+// Only digests are saved on the event and in retry metadata.
+async function parsePosters(items,previous=[]){
+ if(!Array.isArray(items)||items.length>4)throw Error('每届最多上传 4 张接单条。');
+ const files=new Map(),ids=[];
+ for(const item of items){
+  if(typeof item!=='string')throw Error('接单图格式无效。');
+  if(previous.includes(item)){ids.push(item);continue;}
+  if(!item.startsWith('data:image/jpeg;base64,')||item.length>1400000)throw Error('请重新选择接单图。');
+  const raw=atob(item.slice(23));
+  if(raw.length>1048576||raw.length<16||!raw.startsWith('\xff\xd8\xff')||!raw.endsWith('\xff\xd9'))throw Error('接单图无效或过大。');
+  const bytes=new Uint8Array(raw.length);
+  for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
+  const id=await imageDigest(bytes);
+  ids.push(id);files.set(id,bytes.buffer);
+ }
+ return {ids,files};
+}
+async function savePosters(env,ev,{ids,files}){
+ const previous=ev.posters||[],prefix='e:'+ev.id+'/poster:';
+ // Read retained images before moving or clearing any slots.
+ for(const [i,id] of ids.entries())if(id!==previous[i]&&!files.has(id)){
+  const bytes=await env.PAIDAN_KV.get(prefix+previous.indexOf(id),{type:'arrayBuffer'});
+  if(!bytes||await imageDigest(bytes)!==id)throw Error('接单图暂时无法读取。');
+  files.set(id,bytes);
+ }
+ for(let i=0;i<Math.max(previous.length,ids.length);i++){
+  if(previous[i]!==ids[i])await env.PAIDAN_KV.put(prefix+i,ids[i]?files.get(ids[i]):'');
+ }
+}
+
 // Edit only the selected event. The coordinator serializes this check with bookings.
-async function updateEvent(env,events,ev,selected,d){
+async function updateEvent(env,events,ev,selected,d,posters){
  if(!ev||!selected||ev.id!==d.eventId||d.expected?.id!==selected)
   return reply({ok:false,error:'届次不匹配，请重新打开本届设置。'},409);
  const fields=['name','year','dates','shootDates','slots','price','publicConfig'];
@@ -70,6 +117,7 @@ async function updateEvent(env,events,ev,selected,d){
   return reply({ok:false,error:'编辑页面已更新，请刷新后再修改。'},409);
  if(d.daySlots!==undefined)next.daySlots=d.daySlots;
  if(d.rates!==undefined)next.rates=d.rates;
+ if(posters)next.posters=posters.ids;
  const noSchedule=ev.status==='archived'&&!ev.slots?.length&&Array.isArray(next.slots)&&!next.slots.length;
  try{
   validateEvent(next,noSchedule);
@@ -106,6 +154,7 @@ async function updateEvent(env,events,ev,selected,d){
    if(!record.cancelled&&!keepsDay(day))return conflict(day);
   }
  }
+ if(posters)await savePosters(env,ev,posters);
  events[events.indexOf(ev)]=updated;
  await write(env,'events',events);
  if(config.price!==next.price)await write(env,prefix+'config',{...config,price:next.price});
@@ -123,13 +172,21 @@ export async function extendedRoutes(request,env){
  const url=new URL(request.url),path=url.pathname;
  const admin=path.startsWith('/admin/');
  if(admin&&(url.searchParams.get('key')||request.headers.get('X-Admin-Key'))!==env.ADMIN_KEY)return reply({ok:false,error:'unauthorized'},401);
+ if((path==='/api/poster'||path==='/admin/api/poster')&&request.method==='GET')return servePoster(url,env,admin);
  const handled=['/admin/api/payment-proof','/admin/api/event-publish','/admin/api/event-update','/admin/api/order-update','/admin/api/payment-record','/admin/api/records-merge','/api/paid'];
  if(!handled.includes(path))return null;
  if(request.method!=='POST')return reply({ok:false,error:'method not allowed'},405);
  let d;try{d=await request.json();if(!d||typeof d!=='object')throw Error();}catch{return reply({ok:false,error:'bad json'},400);}
  const events=await read(env,'events',[]),active=events.find(e=>e.status==='active');
  const selected=url.searchParams.get('ev'),ev=selected?events.find(e=>e.id===selected):active;
- if(path==='/admin/api/event-update')return updateEvent(env,events,ev,selected,d);
+ let posters;
+ if((path==='/admin/api/event-update'||path==='/admin/api/event-publish')&&d.posters!==undefined){
+  try{
+   posters=await parsePosters(d.posters,path==='/admin/api/event-update'?ev?.posters:[]);
+   d.posters=posters.ids;
+  }catch{return reply({ok:false,error:'请检查接单条，每届最多 4 张有效图片。'},400);}
+ }
+ if(path==='/admin/api/event-update')return updateEvent(env,events,ev,selected,d,posters);
  if(path==='/admin/api/event-publish'){
   try{validateEvent(d);}catch(e){return reply({ok:false,error:e.message},400);}
   if(typeof d.requestId!=='string'||!/^[\da-f-]{36}$/i.test(d.requestId))return reply({ok:false,error:'缺少发布请求编号'},400);
@@ -138,6 +195,7 @@ export async function extendedRoutes(request,env){
   if(prior)return prior.digest===digest?reply({ok:true,event:prior.event}):reply({ok:false,error:'请求内容已变化，请重新打开草稿'},409);
   if(d.expectedActiveId!==(active?.id||null))return reply({ok:false,error:'当前届已变化，请重新核对后发布'},409);
   const event={id:'ev-'+crypto.randomUUID().slice(0,8),name:d.name.trim(),status:'active',year:d.year,dates:d.dates,shootDates:d.shootDates,slots:d.slots,price:d.price,...(d.daySlots?{daySlots:d.daySlots}:{}),...(d.rates?{rates:d.rates}:{}),publicConfig:d.publicConfig,createdAt:new Date().toISOString()};
+  if(posters?.ids.length){await savePosters(env,event,posters);event.posters=posters.ids;}
   for(const e of events)if(e.status==='active')e.status='archived';events.unshift(event);
   await write(env,'e:'+event.id+'/config',{price:d.price});await write(env,'e:'+event.id+'/booked',{});await write(env,'e:'+event.id+'/orders',[]);
   await write(env,'events',events);await write(env,'publish:'+d.requestId,{digest,event});return reply({ok:true,event});

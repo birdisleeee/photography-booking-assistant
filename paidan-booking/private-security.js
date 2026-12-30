@@ -63,14 +63,15 @@ export async function privateGuard(request,env) {
     privateFail('请使用后台登录或请求头认证，网址密钥已停用',400);
   }
   let method=privateGuestRoutes.get(path),max=12000,group='';
-  if(path==='/admin/api/watch-settings')method=request.method==='GET'?'GET':'POST';
+  if(path==='/api/poster'||path==='/admin/api/poster')method='GET';
+  else if(path==='/admin/api/watch-settings')method=request.method==='GET'?'GET':'POST';
   else if(path.startsWith('/admin/api/')&&privateAdminPosts.has(path.slice(11)))method='POST';
   else if(/^\/api\/attach\/[a-z0-9-]{1,80}$/i.test(path)){method='GET';group='UPLOAD';}
   if(!method)privateFail('页面不存在',404);
   if(request.method!==method)privateFail('请求方式不支持',405,{allow:method});
   if(path.startsWith('/admin/api/'))max=['/admin/api/payment-record','/admin/api/records-merge','/admin/api/event-import'].includes(path)?8*1024*1024:64000;
-  // Editing sends both the original and replacement 14-day timetable.
-  if(path==='/admin/api/event-update')max=96*1024;
+  // Four 1 MiB JPEGs, base64 overhead and the original and replacement timetables.
+  if(path==='/admin/api/event-update'||path==='/admin/api/event-publish')max=6*1024*1024;
   if(path==='/api/attach'){max=6*1024*1024;group='UPLOAD';}
   else if(path==='/admin/auth/login'){max=2048;group='AUTH';}
   else if(['/api/auth/login','/api/customer/auth/login','/api/customer/auth/register','/api/customer/auth/recover'].includes(path)){max=4096;group='CUSTOMER_AUTH';}

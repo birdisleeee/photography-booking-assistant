@@ -139,3 +139,22 @@ test('hosted bookings preserve separate day schedules and pricing in exports',as
  assert.deepEqual(out.events[0].orders[0].photos,{...booking.photos,total:87.5});
  assert.equal(out.events[0].orders[0].payment.amount,87.5);
 });
+
+test('hosted posters are isolated by studio and release quota on removal',async()=>{
+ const {first,second,call,storage}=await accounts();
+ const {cookie}=first;
+ const jpeg='data:image/jpeg;base64,'+Buffer.from([255,216,255,...Array(20000).fill(1),255,217]).toString('base64');
+ const data={name:'Test',year:2027,dates:['5月1日'],shootDates:{'5月1日':'2027-05-01'},slots:['12:30-13:00'],
+   price:35,publicConfig:{},requestId:crypto.randomUUID(),expectedActiveId:null,posters:[jpeg]};
+ const ev=(await (await call('/t/alice/admin/api/event-publish',{cookie,data})).json()).event;
+ const used=(await storage.get('service:usage')).bytes;
+ const path='/api/poster?ev='+ev.id+'&id='+ev.posters[0];
+ assert.equal((await call('/t/alice'+path)).status,200);
+ assert.equal((await call('/t/bobbie'+path)).status,404);
+ assert.equal((await call('/t/alice/admin'+path,{cookie:second.cookie})).status,401);
+ assert.equal((await call('/t/alice/admin'+path,{cookie})).status,200);
+ const update={...ev,expected:ev,expectedPrice:35,eventId:ev.id,posters:[]};
+ assert.equal((await call('/t/alice/admin/api/event-update?ev='+ev.id,{cookie,data:update})).status,200);
+ assert.equal((await call('/t/alice'+path)).status,404);
+ assert.ok(used-(await storage.get('service:usage')).bytes>=20000);
+});

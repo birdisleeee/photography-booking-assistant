@@ -22,7 +22,7 @@ export function classifyEntry(request){
  else{
   const match=path.match(/^\/t\/[a-z][a-z0-9_-]{3,23}(\/.*)?$/);if(!match)bad('页面不存在',404);
   const local=match[1]||'/';
-  if(['/','/index.html','/admin'].includes(local))method='GET';
+  if(['/','/index.html','/admin','/api/poster','/admin/api/poster'].includes(local))method='GET';
   else if(guestMethods.has(local)){
    method=guestMethods.get(local);group=local==='/api/my-orders'?'query':method==='POST'?'write':'';
    if(local==='/api/attach')maxBody=8*1024*1024;
@@ -32,8 +32,8 @@ export function classifyEntry(request){
    const action=local.slice('/admin/api/'.length);if(unavailable.has(action))bad('公共服务不开放该接口',403);
    if(action==='export')group='download';
    if(!adminPosts.has(action))bad('页面不存在',404);method='POST';maxBody=action==='payment-record'?8*1024*1024:64000;
-   // Editing sends both the original and replacement 14-day timetable.
-   if(action==='event-update')maxBody=96*1024;
+   // Four 1 MiB JPEGs, base64 overhead and the original and replacement timetables.
+   if(action==='event-update'||action==='event-publish')maxBody=6*1024*1024;
   }else bad('页面不存在',404);
  }
  if(request.method!==method)throw Object.assign(Error('请求方式不支持'),{status:405,allow:method});

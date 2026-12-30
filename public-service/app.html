@@ -250,7 +250,7 @@ function scheduleCSV(events){
   if(/^[\s\u0000-\u001f\u200b-\u200f]*[=+@\-＝＋＠－]/u.test(text))text="'"+text;
   return '"'+text.replace(/"/g,'""')+'"';
  }
- const rows=[['场次','场次状态','拍摄日期','拍摄时段','订单号','预约状态','CN','联系电话','角色','备注','来源','场次单价（元）','付款状态','价格类型','订单金额（元）','已收定金（元）','优惠原因','有参考图','有付款凭证','下单时间','客人确认时间','收款更新时间','付清时间','取消时间','基础拍摄费（元）','普修单价（元）','普修张数','精修单价（元）','精修张数','原价合计（元）']];
+ const rows=[['场次','场次状态','拍摄日期','拍摄时段','订单号','预约状态','CN','联系电话','角色','备注','来源','场次单价（元）','付款状态','价格类型','订单金额（元）','已收定金（元）','优惠原因','有参考图','有付款凭证','下单时间','客人确认时间','收款更新时间','付清时间','取消时间','基础拍摄费（元）','普修单价（元）','普修张数','精修单价（元）','精修张数','原价合计（元）','拍摄人数','单人价（元）','双人总价（元）','每增加一人（元）','拍摄费（元）']];
  for(const e of events)for(const o of e.orders){
   const p=o.payment;
   rows.push([e.name,e.status==='archived'?'已归档':'当前场次',o.date,o.timeSlot,
@@ -258,7 +258,7 @@ function scheduleCSV(events){
    {import:'历史导入',manual:'手动',online:'线上'}[o.source],o.photos?'':e.price,
    p.mode==='free'?'免单':{paid:'已支付',deposit:'已付定金',unpaid:'未支付'}[p.status],
    {normal:'原价',discount:'优惠',free:'免单'}[p.mode],p.amount,p.depositAmount,p.reason,
-   o.hasReference?'是':'否',p.hasProof?'是':'否',o.createdAt,p.reportedAt,p.updatedAt,p.paidAt,o.cancelledAt,o.photos?.base,o.photos?.basic,o.photos?.basicCount,o.photos?.fine,o.photos?.fineCount,o.photos?.total]);
+   o.hasReference?'是':'否',p.hasProof?'是':'否',o.createdAt,p.reportedAt,p.updatedAt,p.paidAt,o.cancelledAt,o.photos?.people?null:o.photos?.base,o.photos?.basic,o.photos?.basicCount,o.photos?.fine,o.photos?.fineCount,o.photos?.total,o.photos?.people,o.photos?.people?o.photos.base:null,o.photos?.duo,o.photos?.extraPerson,o.photos?.shootFee]);
  }
  return rows.map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
 }
