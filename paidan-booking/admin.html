@@ -491,6 +491,17 @@ body.ui-locked { overflow:hidden; }
 .builder-settings textarea { resize:vertical; min-height:76px; }
 .builder-settings input,.builder-settings textarea,.builder-settings button { scroll-margin-block:6px; }
 .builder-three { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.shoot-day { background:#fff9; border:1px solid #e4dcea; border-radius:14px; padding:12px; margin:0 0 10px; }
+.two-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.two-fields label { min-width:0; }
+.builder-settings .shoot-day label { margin:4px 0 0; }
+.builder-settings select { display:block; width:100%; background:#fff; margin-top:6px; padding:11px; border:1px solid #e4dcea; border-radius:10px; font:inherit; font-size:14px; color:#302637; }
+.builder-settings [hidden] { display:none!important; }
+@media(max-width:520px){.builder-settings .shoot-day input,.builder-settings .two-fields input{padding-inline:6px}}
+.schedule-cell.outside-hours { display:grid; place-items:center; color:#bcb4c7; background:#faf9fc; }
+#editPhotoCount { margin:6px 0 4px; width:100%; justify-content:center; }
+#bookPhotos:empty { display:none; }
+#bookPhotos label,#photoEdit label { min-width:0; }
 .builder-date { display:flex; gap:8px; margin-bottom:8px; }
 .builder-date input { margin:0; flex:1; min-width:0; }
 .builder-date button { width:42px; border:1px solid #e4dcea; border-radius:10px; background:white; font-size:20px; }
@@ -739,6 +750,7 @@ body.admin-home #pageMain,body.admin-home #pageOrders{display:none!important}
   <div class="modal-mask"></div>
   <div class="modal-content">
     <h4 id="bookTitle">登记预约</h4>
+    <div id="bookPhotos"></div>
     <div class="form-row"><label>CN *</label><input type="text" id="bkn" maxlength="30"></div>
     <div class="form-row"><label>联系电话 *</label><input type="tel" id="bkp" maxlength="11"></div>
     <div class="form-row"><label>角色 *</label><input type="text" id="bkc" maxlength="50"></div>
@@ -935,6 +947,9 @@ function renderHero(acts) {
     '<span class="badge">剩余 ' + remain + ' 单</span>';
 }
 
+function scheduledSlots(day,ev=currentViewEvent()){
+  return ev?.daySlots?.[day]??ev?.slots??SLOT_TIMES;
+}
 function renderSlots() {
   const grid = $('slotGrid');
   grid.innerHTML = '';
@@ -976,8 +991,8 @@ function renderSlots() {
     return;
   }
   const bk = DATA.booked[curDate] || [];
-  $('slotCount').textContent = '已约 ' + bk.length + ' / ' + SLOT_TIMES.length;
-  SLOT_TIMES.forEach(slot => {
+  $('slotCount').textContent = '已约 ' + bk.length + ' / ' + scheduledSlots(curDate).length;
+  scheduledSlots(curDate).forEach(slot => {
     const o = orderAt(curDate, slot);
     const div = document.createElement('div');
     div.className = 'slot' + (o ? (' booked ' + (o.paid ? 'paid' : 'unpaid')) : '');
@@ -1138,8 +1153,85 @@ $('releaseYes').onclick = async () => {
 
 /* ---- 手动登记 ---- */
 let bookTarget = null;
+function orderPhotoText(p){
+  return '普修 '+p.basicCount+' 张 · 精修 '+p.fineCount+' 张';
+}
+function photoInputs(box,rates,initial={}){
+  box.replaceChildren();
+  if(!rates)return ()=>null;
+  const fields=document.createElement('div');fields.className='two-fields';
+  function control(label,price,count){
+    const l=document.createElement('label');l.className='editor-label';
+    l.textContent=label+' · ¥'+price+' / 张';
+    const i=document.createElement('input');i.type='number';i.min='0';i.max='9999';i.step='1';
+    i.placeholder='0';i.inputMode='numeric';i.setAttribute('aria-label',label+'张数');i.value=count??'';
+    l.append(i);fields.append(l);return i;
+  }
+  const basic=control('普修',rates.basic,initial.basicCount),fine=control('精修',rates.fine,initial.fineCount);
+  const bill=document.createElement('div');bill.className='editor-context';bill.setAttribute('aria-live','polite');
+  box.append(fields,bill);
+  const read=()=>{
+    const basicCount=Number(basic.value),fineCount=Number(fine.value);
+    const total=(Math.round(rates.base*100)+basicCount*Math.round(rates.basic*100)+fineCount*Math.round(rates.fine*100))/100;
+    if(!basic.checkValidity()||!fine.checkValidity()||total>1000000)throw Error('请核对张数和金额');
+    if(!rates.base&&!basicCount&&!fineCount)throw Error('请至少选择一张普修或精修');
+    return {base:rates.base,basic:rates.basic,fine:rates.fine,basicCount,fineCount,total};
+  };
+  fields.oninput=()=>{
+    try{bill.textContent='基础拍摄费 ¥'+rates.base+' · 合计 ¥'+read().total.toFixed(2);}
+    catch(e){bill.textContent=e.message;}
+  };
+  fields.oninput();return read;
+}
+function showPhotoDetail(o,group){
+  const p=o.photos;
+  if(!p)return;
+  const box=document.createElement('div');box.className='detail-group';
+  box.innerHTML=row('基础拍摄费','¥'+p.base)+row('普修',p.basicCount+' 张 × ¥'+p.basic)+row('精修',p.fineCount+' 张 × ¥'+p.fine)+row('原价合计','¥'+p.total.toFixed(2));
+  if(!o.cancelled){
+    const change=document.createElement('button');change.type='button';change.id='editPhotoCount';
+    change.className='desktop-button';change.textContent='调整修图张数';
+    change.onclick=()=>editPhotoCount(o);box.appendChild(change);
+  }
+  group.before(box);
+}
+function editPhotoCount(o){
+  ensureDesktopEditor();
+  const eventId=currentViewEvent().id,modal=$('desktopEditor'),error=$('editorError');
+  const fixed=o.paid||o.payment?.mode!=='normal'||o.payment.status==='paid';
+  let draft=o.photos;
+  $('detailModal').classList.remove('show');
+  function show(){
+    error.textContent='';$('editorTitle').textContent='调整修图张数';
+    $('editorBody').innerHTML='<p class="editor-context">'+esc(o.cn)+' · 按下单时的单价计算</p><div id="photoEdit"></div><p class="editor-context">'+
+      (fixed?'本单已结清或有优惠。修改张数只更新原价，已登记的金额保持不变。':'保存后同步更新应收金额，已收定金保持不变。')+'</p>';
+    const read=photoInputs($('photoEdit'),o.photos,draft);
+    $('editorActions').innerHTML='<button type="button" id="editorCancel">取消</button><button type="button" id="editorNext" class="primary">下一步</button>';
+    $('editorCancel').onclick=()=>modal.classList.remove('show');
+    $('editorNext').onclick=()=>{
+      try{draft=read();}catch(e){error.textContent=e.message;return;}
+      error.textContent='';
+      $('editorTitle').textContent='确认调整修图张数';
+      $('editorBody').innerHTML='<div class="confirm-change">'+row('原张数',orderPhotoText(o.photos))+row('修改后',orderPhotoText(draft))+row('原价合计','¥'+draft.total.toFixed(2))+row(fixed?'本单金额不变':'调整后应收','¥'+(fixed?o.payment.amount:draft.total).toFixed(2))+(o.payment.status==='deposit'?row('已收定金','¥'+o.payment.depositAmount):'')+'</div>';
+      $('editorActions').innerHTML='<button type="button" id="editorBack">返回修改</button><button type="button" id="editorSave" class="primary">确认保存</button>';
+      $('editorBack').onclick=show;
+      $('editorSave').onclick=async()=>{
+        const save=$('editorSave');save.disabled=true;
+        try{
+          const j=await scopedDesktopApi('/admin/api/order-update',{eventId,id:o.id,changes:{photos:draft},expected:{photos:o.photos,paymentAt:o.payment?.updatedAt??null}},eventId);
+          if(!j.ok)throw Error(j.error||'保存失败');
+          modal.classList.remove('show');await refresh();
+        }catch(e){error.textContent=e.message;save.disabled=false;}
+      };
+    };
+    modal.classList.add('show');
+  }
+  show();
+}
+let readBookPhotos;
 function askBook(date, slot) {
   bookTarget = { date, slot };
+  readBookPhotos=photoInputs($('bookPhotos'),currentViewEvent().rates);
   $('bookTitle').textContent = '登记 ' + date + ' ' + slot;
   ['bkn', 'bkp', 'bkc', 'bkr'].forEach(id => $(id).value = '');
   $('bookModal').classList.add('show');
@@ -1150,7 +1242,8 @@ $('bookModal').querySelector('.modal-mask').onclick = () => $('bookModal').class
 $('bookYes').onclick = async () => {
   const cn = $('bkn').value.trim(), phone = $('bkp').value.trim(), character = $('bkc').value.trim(), remark = $('bkr').value.trim();
   if (!cn || !/^1[3-9]\d{9}$/.test(phone) || !character) { alert('请填好 CN、正确手机号和角色'); return; }
-  const j = await api('/admin/api/book', { ...bookTarget, cn, phone, character, remark });
+  let photos;try{photos=readBookPhotos();}catch(e){alert(e.message);return;}
+  const j = await api('/admin/api/book', { ...bookTarget, cn, phone, character, remark,...(photos?{photos}:{}) });
   if (!j.ok) { alert(j.conflict ? '该时段刚被占了，刷新看看' : ('失败：' + (j.error || ''))); return; }
   $('bookModal').classList.remove('show');
   refresh();
@@ -1192,7 +1285,7 @@ function renderTabs() {
     const t = document.createElement('div');
     t.className = 'tab' + (d === curDate ? ' on' : '');
     t.dataset.date = d;
-    t.textContent = d + ' (' + n + '/' + SLOT_TIMES.length + ')';
+    t.textContent = d + ' (' + n + '/' + scheduledSlots(d).length + ')';
     t.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach(x => x.classList.remove('on'));
       t.classList.add('on');
@@ -1277,7 +1370,7 @@ function syncDesktopChrome() {
 function desktopAppointment(item,index,isRec) {
   const b=document.createElement('div'); b.tabIndex=0;b.setAttribute('role','button');b.className='appointment tone-'+index;
   const state=paymentState(item,isRec);
-  b.innerHTML='<div class="appointment-head"><strong>'+esc(item.cn)+'</strong><time>'+esc(desktopTime(isRec?item.time:item.timeSlot))+'</time></div><div class="appointment-role">'+uiIcon('user')+'<span>'+esc(item.character||'未注角色')+'</span></div>'+(item.remark?'<div class="record-note">'+esc(item.remark)+'</div>':'')+'<div class="appointment-footer"><button type="button" class="status-pill '+state.kind+'">'+uiIcon(state.kind==='settled'?'check':'clock')+esc(state.label)+'</button><span class="more">'+uiIcon('more')+'</span></div>';
+  b.innerHTML='<div class="appointment-head"><strong>'+esc(item.cn)+'</strong><time>'+esc(desktopTime(isRec?item.time:item.timeSlot))+'</time></div><div class="appointment-role">'+uiIcon('user')+'<span>'+esc(item.character||'未注角色')+'</span></div>'+(item.photos?'<div class="record-note">'+orderPhotoText(item.photos)+' · ¥'+(item.payment?.amount??item.photos.total).toFixed(2)+'</div>':'')+(item.remark?'<div class="record-note">'+esc(item.remark)+'</div>':'')+'<div class="appointment-footer"><button type="button" class="status-pill '+state.kind+'">'+uiIcon(state.kind==='settled'?'check':'clock')+esc(state.label)+'</button><span class="more">'+uiIcon('more')+'</span></div>';
   b.setAttribute('aria-label',item.cn+' · '+(item.character||'')+' · '+state.label);
   b.onclick=()=>isRec?showRecordDetail(item):showDetail(item);
   b.onkeydown=e=>{if(e.target===b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();b.click();}};
@@ -1307,7 +1400,7 @@ function renderDesktopSchedule() {
     return (!desktopSearch||[item.cn,item.character,item.remark].join(' ').toLowerCase().includes(desktopSearch.toLowerCase()))&&(desktopStatus==='all'||state===desktopStatus||(desktopStatus==='pending'&&state==='unpaid'));
   };
   const getTime=x=>isRec?x.time:x.timeSlot;
-  const times=[...new Set([...(isRec?[]:(ev?.slots||SLOT_TIMES)),...items.map(getTime)])].sort((a,b)=>timeMinutes(a)-timeMinutes(b));
+  const times=[...new Set([...(isRec?[]:days.flatMap(d=>scheduledSlots(d,ev))),...items.filter(x=>days.includes(normalizedRecordDate(x.date))).map(getTime)])].sort((a,b)=>timeMinutes(a)-timeMinutes(b));
   const visibleTimes=times.filter(t=> (isRec||desktopSearch||desktopStatus!=='all')?items.some(x=>getTime(x)===t&&days.includes(normalizedRecordDate(x.date))&&matches(x)):true);
   const grid=$('slotGrid');grid.innerHTML='';
   if(!visibleTimes.length){grid.innerHTML='<div class="schedule-empty" role="status">'+(desktopSearch||desktopStatus!=='all'?'没有匹配的排单记录':'暂无排单记录')+'</div>';return;}
@@ -1320,7 +1413,9 @@ function renderDesktopSchedule() {
       const cell=document.createElement('div');cell.className='schedule-cell';cell.dataset.date=day;cell.dataset.time=time;
       const list=items.filter(x=>normalizedRecordDate(x.date)===day&&getTime(x)===time&&matches(x));
       list.forEach(x=>cell.appendChild(desktopAppointment(x,allDays.indexOf(day)%2,isRec)));
-      if(!list.length){const occupied=items.some(x=>normalizedRecordDate(x.date)===day&&getTime(x)===time);const empty=document.createElement(isRec||occupied||ev?.status!=='active'?'div':'button');empty.className='empty-slot';empty.innerHTML=(isRec||occupied?'':uiIcon('plus'))+(occupied?'其他状态记录':isRec?'无排单记录':'空闲时段');if(!isRec&&!occupied&&ev?.status==='active'){empty.type='button';empty.setAttribute('aria-label','登记 '+day+' '+time);empty.onclick=()=>askBook(day,time);}cell.appendChild(empty);}
+      if(!isRec&&!list.length&&!scheduledSlots(day,ev).includes(time)){
+        cell.classList.add('outside-hours');cell.textContent='—';cell.setAttribute('aria-label','非拍摄时段');
+      }else if(!list.length){const occupied=items.some(x=>normalizedRecordDate(x.date)===day&&getTime(x)===time);const empty=document.createElement(isRec||occupied||ev?.status!=='active'?'div':'button');empty.className='empty-slot';empty.innerHTML=(isRec||occupied?'':uiIcon('plus'))+(occupied?'其他状态记录':isRec?'无排单记录':'空闲时段');if(!isRec&&!occupied&&ev?.status==='active'){empty.type='button';empty.setAttribute('aria-label','登记 '+day+' '+time);empty.onclick=()=>askBook(day,time);}cell.appendChild(empty);}
       schedule.appendChild(cell);
     });
   });
@@ -1353,6 +1448,7 @@ function updateCalendarClock(){
   if(!desktopQuery.matches)return;
   const now=Date.now();
   document.querySelectorAll('.schedule-cell').forEach(cell=>{
+    if(cell.classList.contains('outside-hours'))return;
     const iso=calendarDate(cell.dataset.date);if(!iso)return;
     const p=desktopTime(cell.dataset.time).match(/(\d\d:\d\d)(?:–(\d\d:\d\d))?/);if(!p)return;
     const start=Date.parse(iso+'T'+p[1]+':00+08:00'),end=p[2]?Date.parse(iso+'T'+p[2]+':00+08:00'):start+30*60000;
@@ -1537,6 +1633,7 @@ const priceBaseRender=render;
 render=function(){priceBaseRender();if(desktopQuery.matches&&DATA?.ok){rememberOrders(currentViewEvent().id,DATA.orders,document.visibilityState==='visible');renderYearNavigation();}};
 setInterval(pollNewOrders,30000);setTimeout(pollNewOrders,800);
 function editEventPrice(){
+  if(currentViewEvent()?.rates){openEventBuilder(currentViewEvent());$('eventSettings').elements.billing.focus();return;}
   const ev=currentViewEvent(),current=DATA.config?.price??ev.price??0;
   editDialog('价格设置 · '+ev.name,'该届正常单价（元）',current,v=>v===''||!Number.isFinite(Number(v))||Number(v)<0?'请输入不小于 0 的单价':'',v=>scopedDesktopApi('/admin/api/config',{price:Number(v)},ev.id),'只修改「'+ev.name+'」的正常单价；已登记的收款金额保持原值。');
 }
@@ -1546,13 +1643,13 @@ function showEvidence(payment){
   return '<div class="payment-proof"><span>付款凭证</span><img alt="付款凭证" src="data:'+esc(proof.type)+';base64,'+esc(proof.data)+'"></div>';
 }
 editPayment=function(item,isRecord=false){
-  ensureDesktopEditor();const ev=currentViewEvent(),price=DATA.config?.price??ev.price??0,p=item.payment||{},target=targetFor(item,isRecord);
+  ensureDesktopEditor();const ev=currentViewEvent(),price=item.photos?.total??DATA.config?.price??ev.price??0,p=item.payment||{},target=targetFor(item,isRecord);
   let draft={mode:p.mode||(item.paid&&item.amount===0?'free':'normal'),status:p.status||(paymentState(item,isRecord).kind==='pending'?'deposit':'paid'),amount:p.amount??item.amount??price,reason:p.reason||'',proof:p.proof||null};
   const original=paymentState(item,isRecord).label+(typeof item.amount==='number'?' ¥'+item.amount:'');
   const modal=$('desktopEditor');let proofReading=false;
   function form(){
     $('editorTitle').textContent='登记收款 · '+ev.name;$('editorError').textContent='';
-    $('editorBody').innerHTML='<p class="editor-context">'+esc(item.cn)+' · '+esc(normalizedRecordDate(item.date))+' '+esc(desktopTime(isRecord?item.time:item.timeSlot))+'</p><fieldset class="payment-options"><legend>价格类型</legend>'+[['normal','正常单价','¥'+price],['free','免单','¥0'],['discount','优惠价','自定义']].map(([v,label,hint])=>'<label><input type="radio" name="paymentMode" value="'+v+'"'+(draft.mode===v?' checked':'')+'><span><strong>'+label+'</strong><small>'+hint+'</small></span></label>').join('')+'</fieldset><div id="discountFields"'+(draft.mode!=='discount'?' hidden':'')+'><label class="editor-label">优惠金额（元）<input type="number" min="0" step="0.01" id="discountAmount" value="'+esc(draft.amount)+'"></label><label class="editor-label">优惠原因（必填）<textarea id="discountReason" maxlength="300">'+esc(draft.reason)+'</textarea></label><label class="evidence-upload">上传图片凭证（选填）<input type="file" id="paymentProof" accept="image/png,image/jpeg,image/webp"></label><div id="proofPreview">'+showEvidence(draft)+'</div></div><label class="editor-label payment-stage" id="paymentStage"'+(draft.mode==='free'?' hidden':'')+'>收款进度<select id="paymentStatus"><option value="paid"'+(draft.status==='paid'?' selected':'')+'>已付款</option><option value="deposit"'+(draft.status==='deposit'?' selected':'')+'>已付定金</option><option value="unpaid"'+(draft.status==='unpaid'?' selected':'')+'>未付款</option></select></label><label class="editor-label" id="depositFields"'+(draft.status!=='deposit'||draft.mode==='free'?' hidden':'')+'>已收定金（元）<input type="number" id="depositAmount" min="0" step="0.01" value="'+esc(draft.depositAmount??p.depositAmount??item.deposit??0)+'"></label>';
+    $('editorBody').innerHTML='<p class="editor-context">'+esc(item.cn)+' · '+esc(normalizedRecordDate(item.date))+' '+esc(desktopTime(isRecord?item.time:item.timeSlot))+'</p><fieldset class="payment-options"><legend>价格类型</legend>'+[['normal',item.photos?'本单原价':'正常单价','¥'+price],['free','免单','¥0'],['discount','优惠价','自定义']].map(([v,label,hint])=>'<label><input type="radio" name="paymentMode" value="'+v+'"'+(draft.mode===v?' checked':'')+'><span><strong>'+label+'</strong><small>'+hint+'</small></span></label>').join('')+'</fieldset><div id="discountFields"'+(draft.mode!=='discount'?' hidden':'')+'><label class="editor-label">优惠金额（元）<input type="number" min="0" step="0.01" id="discountAmount" value="'+esc(draft.amount)+'"></label><label class="editor-label">优惠原因（必填）<textarea id="discountReason" maxlength="300">'+esc(draft.reason)+'</textarea></label><label class="evidence-upload">上传图片凭证（选填）<input type="file" id="paymentProof" accept="image/png,image/jpeg,image/webp"></label><div id="proofPreview">'+showEvidence(draft)+'</div></div><label class="editor-label payment-stage" id="paymentStage"'+(draft.mode==='free'?' hidden':'')+'>收款进度<select id="paymentStatus"><option value="paid"'+(draft.status==='paid'?' selected':'')+'>已付款</option><option value="deposit"'+(draft.status==='deposit'?' selected':'')+'>已付定金</option><option value="unpaid"'+(draft.status==='unpaid'?' selected':'')+'>未付款</option></select></label><label class="editor-label" id="depositFields"'+(draft.status!=='deposit'||draft.mode==='free'?' hidden':'')+'>已收定金（元）<input type="number" id="depositAmount" min="0" step="0.01" value="'+esc(draft.depositAmount??p.depositAmount??item.deposit??0)+'"></label>';
     $('editorActions').innerHTML='<button type="button" id="editorCancel">取消</button><button type="button" class="primary" id="editorNext">下一步</button>';$('editorCancel').onclick=()=>modal.classList.remove('show');
     modal.querySelectorAll('[name=paymentMode]').forEach(input=>input.onchange=()=>{draft.mode=input.value;$('discountFields').hidden=draft.mode!=='discount';$('paymentStage').hidden=draft.mode==='free';$('depositFields').hidden=draft.mode==='free'||$('paymentStatus').value!=='deposit';});
     $('paymentStatus').onchange=()=>{$('depositFields').hidden=$('paymentStatus').value!=='deposit'||draft.mode==='free';};
@@ -1566,7 +1663,7 @@ editPayment=function(item,isRecord=false){
       if(status==='deposit'&&(!Number.isFinite(depositAmount)||depositAmount<=0||depositAmount>amount)){$('editorError').textContent='定金须大于 0 且不超过本单金额';return;}
       draft={...draft,mode,status,amount,reason:mode==='discount'?reason:'',proof:mode==='discount'?draft.proof:null,depositAmount};
       $('editorTitle').textContent='确认收款修改';$('editorError').textContent='';
-      $('editorBody').innerHTML='<p class="editor-context">'+esc(ev.name+' · '+item.cn)+'</p><div class="confirm-change">'+row('原标注',esc(original))+row('价格类型',({normal:'正常单价',free:'免单',discount:'优惠价'}[mode]))+row('本单金额','¥'+amount)+row('收款进度',({paid:amount===0?'免单':'已付款',deposit:'已付定金',unpaid:'未付款'}[status]))+(status==='deposit'?row('已收定金','¥'+depositAmount):'')+(reason&&mode==='discount'?row('优惠原因',esc(reason)):'')+(draft.proof?row('凭证',esc(draft.proof.name)):'')+'</div>';
+      $('editorBody').innerHTML='<p class="editor-context">'+esc(ev.name+' · '+item.cn)+'</p><div class="confirm-change">'+row('原标注',esc(original))+row('价格类型',({normal:item.photos?'按张收费':'正常单价',free:'免单',discount:'优惠价'}[mode]))+row('本单金额','¥'+amount)+row('收款进度',({paid:amount===0?'免单':'已付款',deposit:'已付定金',unpaid:'未付款'}[status]))+(status==='deposit'?row('已收定金','¥'+depositAmount):'')+(reason&&mode==='discount'?row('优惠原因',esc(reason)):'')+(draft.proof?row('凭证',esc(draft.proof.name)):'')+'</div>';
       $('editorActions').innerHTML='<button type="button" id="editorBack">返回修改</button><button type="button" class="primary" id="editorSave">确认保存</button>';$('editorBack').onclick=form;
       $('editorSave').onclick=async()=>{const b=$('editorSave');b.disabled=true;try{const j=await scopedDesktopApi('/admin/api/payment-record',{...target,payment:draft},ev.id);if(!j.ok)throw Error(j.error||'保存失败');modal.classList.remove('show');await refresh();}catch(e){$('editorError').textContent=e.message;b.disabled=false;}};
     };
@@ -1575,7 +1672,7 @@ editPayment=function(item,isRecord=false){
   form();
 };
 const pricingBaseShowDetail=showDetail;
-showDetail=function(o){pricingBaseShowDetail(o);if(!desktopQuery.matches)return;if(currentViewEvent().status!=='active')$('detailActions').querySelector('.danger')?.remove();const state=paymentState(o);const group=$('detailBody').querySelectorAll('.detail-group')[1];group.innerHTML=row('来源',o.manual?'手动登记':'线上预约')+row('提交时间',esc(chinaDateTime(o.createdAt)))+row('支付状态','<span class="status-pill '+state.kind+'">'+esc(state.label)+'</span>')+(o.payment?row('价格类型',({normal:'正常单价',free:'免单',discount:'优惠价'}[o.payment.mode]))+row('本单金额','¥'+esc(o.payment.amount))+(o.payment.status==='deposit'?row('已收定金','¥'+esc(o.payment.depositAmount)):'')+(o.payment.reason?row('优惠原因',esc(o.payment.reason)):''):typeof o.amount==='number'?row('支付金额','¥'+esc(o.amount)):'')+row('登记日期',esc(chinaDateTime(o.payment?.updatedAt||o.paidAt)))+showEvidence(o.payment);};
+showDetail=function(o){pricingBaseShowDetail(o);if(!desktopQuery.matches)return;if(currentViewEvent().status!=='active')$('detailActions').querySelector('.danger')?.remove();const state=paymentState(o);const group=$('detailBody').querySelectorAll('.detail-group')[1];group.innerHTML=row('来源',o.manual?'手动登记':'线上预约')+row('提交时间',esc(chinaDateTime(o.createdAt)))+row('支付状态','<span class="status-pill '+state.kind+'">'+esc(state.label)+'</span>')+(o.payment?row('价格类型',({normal:o.photos?'按张收费':'正常单价',free:'免单',discount:'优惠价'}[o.payment.mode]))+row('本单金额','¥'+esc(o.payment.amount))+(o.payment.status==='deposit'?row('已收定金','¥'+esc(o.payment.depositAmount)):'')+(o.payment.reason?row('优惠原因',esc(o.payment.reason)):''):typeof o.amount==='number'?row('支付金额','¥'+esc(o.amount)):'')+row('登记日期',esc(chinaDateTime(o.payment?.updatedAt||o.paidAt)))+showEvidence(o.payment);showPhotoDetail(o,group);};
 showRecordDetail=function(r){
   desktopDetailRecordIndex=DATA.records.indexOf(r);
   $('detailModal').querySelector('.modal-content').classList.add('desktop-detail');
@@ -1647,7 +1744,7 @@ renderOrders=function(){if(!DATA?.ok)return;renderOrderMoneyCards(unifiedEntries
  list=list.filter(e=>[e.item.cn,e.item.character,e.item.remark,e.item.phone].join(' ').toLowerCase().includes(orderListSearch.toLowerCase()));
  list.sort((a,b)=>(b.item.createdAt||'').localeCompare(a.item.createdAt||''));
  $('orderRows').closest('table').querySelector('thead').innerHTML='<tr><th>时间</th><th>CN</th><th>电话</th><th>角色</th><th>备注</th><th>来源</th><th>支付记录</th></tr>';$('orderRows').innerHTML='';
- list.forEach(e=>{const o=e.item,s=entryState(e),tr=document.createElement('tr');tr.tabIndex=0;if(o.cancelled)tr.className='cancelled';tr.onclick=()=>e.isRecord?showRecordDetail(o):showDetail(o);tr.onkeydown=ev=>{if(ev.key==='Enter')tr.click();};const amount=receiptAmount(e);tr.innerHTML='<td>'+esc(normalizedRecordDate(o.date))+'<br>'+esc(desktopTime(e.isRecord?o.time:o.timeSlot))+'</td><td>'+esc(o.cn)+'</td><td>'+esc(o.phone||'未记录')+'</td><td>'+esc(o.character||'未记录')+'</td><td>'+esc(o.remark||'—')+'</td><td>'+(e.isRecord?'历史表格':o.manual?'手动':'线上')+'</td><td>'+(o.cancelled?'<span class="tag cancelled">已取消</span>':'<span class="status-pill '+s.kind+'">'+esc(s.label)+(amount!==null&&amount>0?' ¥'+amount:'')+'</span><small class="payment-date">'+esc(chinaDateTime(o.payment?.updatedAt||o.paidAt))+'</small>')+'</td>';$('orderRows').appendChild(tr);});
+ list.forEach(e=>{const o=e.item,s=entryState(e),tr=document.createElement('tr');tr.tabIndex=0;if(o.cancelled)tr.className='cancelled';tr.onclick=()=>e.isRecord?showRecordDetail(o):showDetail(o);tr.onkeydown=ev=>{if(ev.key==='Enter')tr.click();};const amount=o.photos&&s.kind==='unpaid'?o.payment?.amount:receiptAmount(e);tr.innerHTML='<td>'+esc(normalizedRecordDate(o.date))+'<br>'+esc(desktopTime(e.isRecord?o.time:o.timeSlot))+'</td><td>'+esc(o.cn)+'</td><td>'+esc(o.phone||'未记录')+'</td><td>'+esc(o.character||'未记录')+(o.photos?'<small class="payment-date">'+orderPhotoText(o.photos)+'</small>':'')+'</td><td>'+esc(o.remark||'—')+'</td><td>'+(e.isRecord?'历史表格':o.manual?'手动':'线上')+'</td><td>'+(o.cancelled?'<span class="tag cancelled">已取消</span>':'<span class="status-pill '+s.kind+'">'+esc(s.label)+(amount!==null&&amount>0?' ¥'+amount:'')+'</span><small class="payment-date">'+esc(chinaDateTime(o.payment?.updatedAt||o.paidAt))+'</small>')+'</td>';$('orderRows').appendChild(tr);});
  if(!list.length)$('orderRows').innerHTML='<tr><td colspan="7" class="schedule-empty">暂无匹配订单</td></tr>';
  addAdminLinkControls(list);
  ['paid','unpaid'].forEach(kind=>{const stat=$(kind==='paid'?'stPaid2':'stUnpaid2').parentElement;stat.classList.toggle('on',payFilter===kind);stat.tabIndex=0;stat.setAttribute('role','button');stat.setAttribute('aria-pressed',payFilter===kind);stat.onclick=()=>{payFilter=payFilter===kind?null:kind;orderListKind='all';renderOrders();};stat.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();stat.click();}};});
@@ -1700,8 +1797,8 @@ async function openBatchPaymentDialog(){
  const drafts=entries.map(e=>{const o=e.item,p=o.payment||{},amount=p.amount??o.amount??(entryState(e).label==='免单'?0:''),wrap=linkNode('section',undefined,'batch-payment-row');wrap.append(linkNode('strong',o.cn+' · '+(o.character||'未填写角色')),linkNode('small',normalizedRecordDate(o.date)+' '+desktopTime(e.isRecord?o.time:o.timeSlot)+' · 原状态：'+entryState(e).label));
   const field=(text,value,kind)=>{const l=linkNode('label',text),i=linkNode('input');i.type=kind;i.value=value;if(kind==='number'){i.min='0';i.max='1000000';i.step='0.01';i.inputMode='decimal';}else i.maxLength=300;l.append(i);wrap.append(l);return {l,i};};
   const total=field('本单金额（元）',amount,'number'),reason=field('优惠原因（优惠价必填）',p.reason||'','text'),deposit=field('已收定金（元）',p.depositAmount??o.deposit??'','number');
-  const unit=linkNode('button','使用本届正常单价 ¥'+price,'desktop-button');unit.type='button';unit.onclick=()=>{total.i.value=price;};wrap.append(unit);form.append(wrap);
-  return {e,o,p,total,reason,deposit,unit,wrap,target:e.isRecord?{targetType:'record',recordIndex:DATA.records.indexOf(o)}:{targetType:'order',id:o.id},snapshot:JSON.stringify(o)};
+  const normal=o.photos?.total??price,unit=linkNode('button',(o.photos?'使用本单原价 ¥':'使用本届正常单价 ¥')+normal,'desktop-button');unit.type='button';unit.onclick=()=>{total.i.value=normal;};wrap.append(unit);form.append(wrap);
+  return {e,o,p,normal,total,reason,deposit,unit,wrap,target:e.isRecord?{targetType:'record',recordIndex:DATA.records.indexOf(o)}:{targetType:'order',id:o.id},snapshot:JSON.stringify(o)};
  });
  function sync(){for(const r of drafts){const free=status.value==='free';r.total.l.hidden=r.reason.l.hidden=r.unit.hidden=free;r.deposit.l.hidden=status.value!=='deposit';}}
  status.onchange=sync;sync();const summary=linkNode('div'),error=linkNode('p','','admin-link-error'),actions=linkNode('div',undefined,'admin-link-actions'),back=linkNode('button','取消','desktop-button'),next=linkNode('button','下一步','desktop-button primary');back.type=next.type='button';actions.append(back,next);scroll.append(form,summary);footer.append(error,actions);d.append(scroll,footer);let confirming=false,saving=false,payload=null;
@@ -1711,7 +1808,7 @@ async function openBatchPaymentDialog(){
   if(!confirming){next.disabled=true;try{const updates=[];summary.replaceChildren(linkNode('h4','确认修改 '+drafts.length+' 条预约'));
    for(const r of drafts){const value=status.value==='free'?0:Number(r.total.i.value),depositAmount=status.value==='deposit'?Number(r.deposit.i.value):null;if(status.value!=='free'&&r.total.i.value===''||!Number.isFinite(value)||value<0||value>1000000||Math.abs(value*100-Math.round(value*100))>1e-6)throw Error(r.o.cn+'：请填写有效的本单金额');
     if(value===0&&!['paid','free'].includes(status.value))throw Error(r.o.cn+'：0元订单应标为免单，调整其他状态前请核对本单金额');
-    const mode=value===0?'free':r.p.mode&&value===r.p.amount?r.p.mode:value!==price?'discount':'normal',reason=mode==='discount'?r.reason.i.value.trim():'';if(mode==='discount'&&!reason)throw Error(r.o.cn+'：优惠价请填写原因');
+    const mode=value===0?'free':r.p.mode&&value===r.p.amount?r.p.mode:value!==r.normal?'discount':'normal',reason=mode==='discount'?r.reason.i.value.trim():'';if(mode==='discount'&&!reason)throw Error(r.o.cn+'：优惠价请填写原因');
     if(status.value==='deposit'&&(r.deposit.i.value===''||!Number.isFinite(depositAmount)||depositAmount<=0||depositAmount>value))throw Error(r.o.cn+'：请填写大于0且不超过本单金额的定金');
     const expectedFingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(r.snapshot)))).map(b=>b.toString(16).padStart(2,'0')).join('');
     updates.push({...r.target,expectedFingerprint,payment:{mode,amount:value,reason,depositAmount}});
@@ -1759,7 +1856,11 @@ function savedEventDraft(event,price){
   const [start,firstEnd]=(slots[0]||'').split('-'),end=slots.at(-1)?.split('-')[1]||'';
   const minutes=s=>Number(s.slice(0,2))*60+Number(s.slice(3));
   const duration=firstEnd?minutes(firstEnd)-minutes(start):'';
-  return {...event.publicConfig,name:event.name,isoDates,start,end,duration,price};
+  const days=event.dates.map((day,i)=>{
+    const times=[...(event.daySlots?.[day]??event.slots??[])].sort();
+    return {iso:isoDates[i],start:times[0]?.split('-')[0]||'',end:times.at(-1)?.split('-')[1]||'',originalDay:day};
+  });
+  return {...event.publicConfig,name:event.name,isoDates,start,end,duration,price,days,billing:event.rates?'photo':'flat',...event.rates};
 }
 function openEventBuilder(editing){
   const expectedPrice=DATA?.config?.price??editing?.price??0;
@@ -1768,36 +1869,88 @@ function openEventBuilder(editing){
   let draft={name:'',isoDates:[''],start:'',end:'',duration:'',price:'',subtitle:'',location:'',equipment:'',lighting:'',late:'',extra:'',remarkHint:'',photographer:'',phone:'',wechat:'',alipay:'',paymentNote:''};
   if(editing)draft={...original};
   else try{draft={...draft,...JSON.parse(localStorage.getItem(eventDraftKey)||'{}')};}catch{}
+  draft.billing=draft.billing||'flat';
+  draft.base=draft.base??0;
+  if(!draft.days)draft.days=draft.isoDates.map(iso=>({iso,start:draft.start,end:draft.end}));
   const expectedActiveId=EVENTS.find(e=>e.status==='active')?.id||null;
   let requestId=crypto.randomUUID(),pending=false;
   let modal=$('eventBuilder');if(!modal){modal=document.createElement('div');modal.id='eventBuilder';modal.className='modal';document.body.appendChild(modal);}
-  modal.innerHTML='<div class="modal-mask"></div><section class="modal-content event-builder" role="dialog" aria-modal="true" aria-labelledby="eventBuilderTitle"><div class="builder-head"><div class="builder-intro"><h4 id="eventBuilderTitle">新开一届</h4><p>设置本届预约内容，确认后同步客人页面。</p></div><h4 class="builder-preview-title" id="builderPreviewTitle">客人页面实时预览</h4><button type="button" class="builder-close" aria-label="关闭并保留草稿">×</button></div><div class="builder-tabs"><button type="button" class="on" data-pane="settings">填写设置</button><button type="button" data-pane="preview">客人预览</button></div><div class="builder-layout"><form id="eventSettings" class="builder-settings"><h5>漫展与排期</h5><label>漫展名称<input name="name" maxlength="40" placeholder="例如：27春典" required></label><div class="builder-label">拍摄日期</div><div id="builderDates"></div><button type="button" id="builderAddDate" class="builder-secondary">＋ 添加一天</button><div class="builder-three"><label>开始时间<input name="start" type="time" required></label><label>结束时间<input name="end" type="time" required></label><label>每单分钟<input name="duration" required type="number" min="5" max="240" step="5" required></label></div><label>正常单价（元）<input name="price" required type="number" min="0" step="0.01" required></label><h5>客人看到的内容</h5><label>页面说明<input name="subtitle" maxlength="150"></label><label>拍摄地点<input name="location" maxlength="150"></label><label>拍摄设备<input name="equipment" maxlength="150"></label><label>灯光设备<input name="lighting" maxlength="150"></label><label>迟到说明<textarea name="late" maxlength="1000"></textarea></label><label>补充须知<textarea name="extra" maxlength="1000" placeholder="例如集合方式、双人拍摄说明"></textarea></label><label>客人填写备注时的提示<textarea name="remarkHint" maxlength="200"></textarea></label><h5>提交后的联系与付款信息</h5><label>摄影 CN<input name="photographer" maxlength="40"></label><label>联系电话<input name="phone" type="tel" maxlength="30"></label><label>微信号<input name="wechat" maxlength="80"></label><label>支付宝<input name="alipay" maxlength="80"></label><label>付款说明<textarea name="paymentNote" maxlength="1000"></textarea></label></form><div class="builder-preview"><iframe id="eventPreview" title="本届客人预约页面预览" src="/?event-preview=1"></iframe></div></div><div id="builderConfirm" hidden></div><p id="builderError" role="alert"></p><div class="builder-footer"><span id="builderDraftStatus">草稿仅保存在本机</span><button type="button" id="builderNext" class="primary">预览并确认</button></div></section>';
+  modal.innerHTML='<div class="modal-mask"></div><section class="modal-content event-builder" role="dialog" aria-modal="true" aria-labelledby="eventBuilderTitle"><div class="builder-head"><div class="builder-intro"><h4 id="eventBuilderTitle">新开一届</h4><p>设置本届预约内容，确认后同步客人页面。</p></div><h4 class="builder-preview-title" id="builderPreviewTitle">客人页面实时预览</h4><button type="button" class="builder-close" aria-label="关闭并保留草稿">×</button></div><div class="builder-tabs"><button type="button" class="on" data-pane="settings">填写设置</button><button type="button" data-pane="preview">客人预览</button></div><div class="builder-layout"><form id="eventSettings" class="builder-settings"><h5>漫展与排期</h5><label>漫展名称<input name="name" maxlength="40" placeholder="例如：27春典" required></label><div class="builder-label">拍摄日期</div><div id="builderDates"></div><button type="button" id="builderAddDate" class="builder-secondary">＋ 添加一天</button><label>每单时长（分钟）<input name="duration" type="number" min="5" max="240" step="5" required></label><h5>收费设置</h5><label>收费方式<select name="billing"><option value="flat">按单收费</option><option value="photo">按张收费</option></select></label><label id="flatPrice">正常单价（元）<input name="price" type="number" min="0" max="1000000" step="0.01" required></label><div id="photoRates" hidden><label>基础拍摄费（元，可填 0）<input name="base" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" placeholder="0"></label><div class="two-fields"><label>普修（元 / 张）<input name="basic" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" required></label><label>精修（元 / 张）<input name="fine" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" required></label></div></div><h5>客人看到的内容</h5><label>页面说明<input name="subtitle" maxlength="150"></label><label>拍摄地点<input name="location" maxlength="150"></label><label>拍摄设备<input name="equipment" maxlength="150"></label><label>灯光设备<input name="lighting" maxlength="150"></label><label>迟到说明<textarea name="late" maxlength="1000"></textarea></label><label>补充须知<textarea name="extra" maxlength="1000" placeholder="例如集合方式、双人拍摄说明"></textarea></label><label>客人填写备注时的提示<textarea name="remarkHint" maxlength="200"></textarea></label><h5>提交后的联系与付款信息</h5><label>摄影 CN<input name="photographer" maxlength="40"></label><label>联系电话<input name="phone" type="tel" maxlength="30"></label><label>微信号<input name="wechat" maxlength="80"></label><label>支付宝<input name="alipay" maxlength="80"></label><label>付款说明<textarea name="paymentNote" maxlength="1000"></textarea></label></form><div class="builder-preview"><iframe id="eventPreview" title="本届客人预约页面预览" src="/?event-preview=1"></iframe></div></div><div id="builderConfirm" hidden></div><p id="builderError" role="alert"></p><div class="builder-footer"><span id="builderDraftStatus">草稿仅保存在本机</span><button type="button" id="builderNext" class="primary">预览并确认</button></div></section>';
   const form=$('eventSettings'),frame=$('eventPreview');
   if(editing){
     $('eventBuilderTitle').textContent='修改本届订单情况';
     modal.querySelector('.builder-intro p').textContent=editing.status==='archived'?'保存后仍保持归档，已有订单保留。':'保存后同步客人预约页，已有订单保留。';
     modal.querySelector('.builder-close').setAttribute('aria-label','关闭并放弃修改');
     $('builderDraftStatus').textContent='确认保存后生效';
-    if(unscheduled)for(const k of ['start','end','duration'])form.elements[k].required=false;
+    if(unscheduled)form.elements.duration.required=false;
   }
   const persist=()=>{if(editing)return;try{localStorage.setItem(eventDraftKey,JSON.stringify(draft));$('builderDraftStatus').textContent='草稿已保存到本机';}catch{$('builderDraftStatus').textContent='草稿暂存于当前窗口';}};
   const close=()=>{if(pending)return;persist();modal.classList.remove('show');};
   modal.querySelector('.modal-mask').onclick=close;modal.querySelector('.builder-close').onclick=close;
   form.onsubmit=e=>e.preventDefault();
   for(const input of form.querySelectorAll('[name]'))input.value=draft[input.name]??'';
-  function collect(){for(const input of form.querySelectorAll('[name]'))draft[input.name]=['price','duration'].includes(input.name)&&input.value!==''?Number(input.value):input.value;draft.isoDates=[...form.querySelectorAll('.builder-date input')].map(i=>i.value);persist();sendPreview();}
-  function dates(){const box=$('builderDates');box.innerHTML='';draft.isoDates.forEach((date,i)=>{const row=document.createElement('div');row.className='builder-date';row.innerHTML='<input type="date" aria-label="第 '+(i+1)+' 天日期" required value="'+esc(date)+'"><button type="button" aria-label="移除第 '+(i+1)+' 天"'+(draft.isoDates.length===1?' disabled':'')+'>−</button>';row.querySelector('button').onclick=()=>{collect();draft.isoDates.splice(i,1);dates();persist();sendPreview();};box.appendChild(row);});}
-  function eventValue(){const isoDates=[...new Set(draft.isoDates.filter(Boolean))].sort(),dates=isoDates.map(s=>{const parts=s.split('-');return Number(parts[1])+'月'+Number(parts[2])+'日';}),minutes=s=>{const [h,m]=s.split(':').map(Number);return h*60+m;},fmt=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),slots=[];
-    const duration=Number(draft.duration),end=minutes(draft.end);
-    if(original&&draft.start===original.start&&draft.end===original.end&&duration===Number(original.duration)){
-      slots.push(...(editing.slots||[]).slice().sort());
-    }else if(duration>=5)for(let t=minutes(draft.start);t+duration<=end&&slots.length<=100;t+=duration)slots.push(fmt(t)+'-'+fmt(t+duration));
-    return {name:draft.name.trim()||'新一届漫展',year:Number(isoDates[0]?.slice(0,4)),dates,slots,shootDates:Object.fromEntries(dates.map((d,i)=>[d,isoDates[i]])),price:Number(draft.price),publicConfig:Object.fromEntries(['subtitle','location','equipment','lighting','late','extra','remarkHint','photographer','phone','wechat','alipay','paymentNote'].map(k=>[k,draft[k]||'']))};
+  function pricingMode(){
+    const photo=form.elements.billing.value==='photo';
+    $('photoRates').hidden=!photo;
+    $('flatPrice').hidden=photo;
+    form.elements.price.disabled=photo;
+    for(const k of ['basic','fine','base'])form.elements[k].disabled=!photo;
+  }
+  function collect(){
+    pricingMode();
+    for(const input of form.querySelectorAll('[name]'))draft[input.name]=input.value;
+    draft.days=[...form.querySelectorAll('.shoot-day')].map((el,i)=>({
+      ...draft.days[i],iso:el.querySelector('[type=date]').value,
+      start:el.querySelector('[data-start]').value,end:el.querySelector('[data-end]').value
+    }));
+    draft.isoDates=draft.days.map(d=>d.iso);
+    persist();sendPreview();
+  }
+  function dates(){
+    const box=$('builderDates');box.replaceChildren();
+    draft.days.forEach((day,i)=>{
+      const item=document.createElement('div');item.className='shoot-day';
+      item.innerHTML='<div class="builder-date"><input type="date" aria-label="第 '+(i+1)+' 天日期" required><button type="button" aria-label="移除第 '+(i+1)+' 天"'+(draft.days.length===1?' disabled':'')+'>−</button></div><div class="two-fields"><label>开始时间<input type="time" data-start></label><label>结束时间<input type="time" data-end></label></div>';
+      item.querySelector('[type=date]').value=day.iso;
+      for(const k of ['start','end']){
+        const el=item.querySelector('[data-'+k+']');
+        el.value=day[k]||'';el.required=!unscheduled;
+      }
+      item.querySelector('button').onclick=()=>{collect();draft.days.splice(i,1);dates();collect();};
+      box.appendChild(item);
+    });
+    $('builderAddDate').disabled=draft.days.length>=14;
+  }
+  const minutes=s=>{const [h,m]=s.split(':').map(Number);return h*60+m;};
+  const fmt=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  function dayTimes(day){
+    const duration=Number(draft.duration),end=minutes(day.end),times=[];
+    if(original&&day.originalDay&&duration===original.duration){
+      const saved=[...(editing.daySlots?.[day.originalDay]??editing.slots??[])].sort();
+      if(day.start===saved[0]?.split('-')[0]&&day.end===saved.at(-1)?.split('-')[1])return saved;
+    }
+    if(duration>=5)for(let t=minutes(day.start);t+duration<=end&&times.length<=100;t+=duration)times.push(fmt(t)+'-'+fmt(t+duration));
+    return times;
+  }
+  function eventValue(){
+    const days=draft.days.filter(d=>d.iso).sort((a,b)=>a.iso.localeCompare(b.iso));
+    const dates=days.map(({iso})=>{const parts=iso.split('-');return Number(parts[1])+'月'+Number(parts[2])+'日';});
+    const shootDates=Object.fromEntries(days.map((d,i)=>[dates[i],d.iso]));
+    const daySlots=Object.fromEntries(days.map((d,i)=>[dates[i],dayTimes(d)]));
+    const slots=daySlots[dates[0]]||[];
+    const rates=draft.billing==='photo'?{base:Number(draft.base),basic:Number(draft.basic),fine:Number(draft.fine)}:null;
+    return {name:draft.name.trim()||'新一届漫展',year:Number(days[0]?.iso.slice(0,4)),dates,slots,shootDates,daySlots:slots.length?daySlots:null,rates,price:Number(draft.price||0),publicConfig:Object.fromEntries(['subtitle','location','equipment','lighting','late','extra','remarkHint','photographer','phone','wechat','alipay','paymentNote'].map(k=>[k,draft[k]||'']))};
   }
   function sendPreview(){frame.contentWindow?.postMessage({type:'photo-booking-event-preview',event:eventValue()},location.origin);}
   frame.onload=sendPreview;
-  form.addEventListener('input',collect);form.addEventListener('change',collect);
-  $('builderAddDate').onclick=()=>{collect();if(draft.isoDates.length>=14)return;draft.isoDates.push('');dates();};
+  form.addEventListener('input',collect);
+  form.addEventListener('change',e=>{if(e.target.matches('select,[type=date],[type=time]'))collect();});
+  $('builderAddDate').onclick=()=>{
+    collect();if(draft.days.length>=14)return;
+    const {start,end}=draft.days.at(-1);
+    draft.days.push({iso:'',start,end});dates();collect();
+    $('builderDates').lastElementChild.querySelector('input').focus();
+  };
   const tabs=modal.querySelectorAll('.builder-tabs button');
   function selectPane(pane){
     modal.dataset.pane=pane;
@@ -1813,17 +1966,26 @@ function openEventBuilder(editing){
     collect();$('builderError').textContent='';selectPane('settings');
     if(!form.reportValidity())return;
     const ev=eventValue();
-    const allowEmpty=unscheduled&&!draft.start&&!draft.end&&!draft.duration;
-    if(ev.slots.length>100){$('builderError').textContent='每天最多设置 100 个时段，请调整时间或每单分钟数。';return;}
-    if(!draft.name.trim()||!ev.dates.length||(!allowEmpty&&!ev.slots.length)||!Number.isFinite(ev.price)||ev.price<0){$('builderError').textContent='请填写名称、日期、有效拍摄时段和单价。';return;}
+    if(!draft.name.trim()||!ev.dates.length){$('builderError').textContent='请填写名称和拍摄日期。';return;}
     if(new Set(draft.isoDates).size!==draft.isoDates.length||new Set(draft.isoDates.map(d=>d.slice(0,4))).size!==1){$('builderError').textContent='日期不能重复，且须属于同一年。';return;}
-    const length=s=>{const [h,m]=s.split(':').map(Number);return h*60+m;};
-    if(!allowEmpty&&(length(draft.end)-length(draft.start))%draft.duration){$('builderError').textContent='开始至结束的时间需能完整划分为每单时长。';return;}
+    if(!(unscheduled&&!draft.days.some(d=>d.start||d.end)&&!draft.duration)){
+      for(const day of draft.days){
+        const slots=dayTimes(day);
+        if(!slots.length||slots.at(-1).split('-')[1]!==day.end||slots.length>100){
+          $('builderError').textContent=day.iso+' 的起止时间需能完整划分为每单时长，每天最多 100 个时段。';return;
+        }
+      }
+    }
+    const scheduleRows=ev.dates.map(day=>{
+      const times=ev.daySlots?.[day];
+      return row(esc(ev.shootDates[day]),times?esc(times[0].slice(0,5)+'–'+times.at(-1).slice(-5)+' · '+times.length+' 个时段'):'未记录');
+    }).join('')+(ev.slots.length?row('每单时长',esc(draft.duration)+' 分钟'):'');
+    const priceRows=ev.rates?row('基础拍摄费','¥'+ev.rates.base)+row('普修','¥'+ev.rates.basic+' / 张')+row('精修','¥'+ev.rates.fine+' / 张'):row('每单价格','¥'+ev.price);
     modal.classList.add('confirming');$('builderConfirm').hidden=false;
     if(editing){
       const summary=editing.status==='archived'?'本届保持归档，不会重新开放预约。':'修改将同步到本届客人预约页，原预约链接继续有效。';
-      $('builderConfirm').innerHTML='<h5>确认修改「'+esc(ev.name)+'」</h5><p>'+summary+'已有订单和收款记录将保留。</p><div class="confirm-change">'+row('拍摄日期',esc(Object.values(ev.shootDates).join('、')))+row('时间安排',ev.slots.length?esc(draft.start+'–'+draft.end+' · 每天 '+ev.slots.length+' 个时段'):'未记录')+row('正常单价','¥'+ev.price)+row('拍摄地点',esc(ev.publicConfig.location||'未填写'))+row('备注提示',esc(ev.publicConfig.remarkHint||'留空'))+'</div><div class="modal-actions"><button type="button" id="builderBack">返回修改</button><button type="button" id="builderPublish" class="primary">确认保存修改</button></div>';
-    }else $('builderConfirm').innerHTML='<h5>确认开启「'+esc(ev.name)+'」</h5><p>确认后，客人的预约页面会使用以下内容。'+(expectedActiveId?'当前届归档，原订单保留。':'这是你的第一届拍摄安排。')+'</p><div class="confirm-change">'+row('拍摄日期',esc(draft.isoDates.join('、')))+row('时间安排',esc(draft.start+'–'+draft.end+' · 每单 '+draft.duration+' 分钟'))+row('正常单价','¥'+ev.price)+row('拍摄地点',esc(ev.publicConfig.location||'未填写'))+row('备注提示',esc(ev.publicConfig.remarkHint||'留空'))+'</div><p>返回修改可再次查看完整的客人页面预览。</p><div class="modal-actions"><button type="button" id="builderBack">返回修改</button><button type="button" id="builderPublish" class="primary">确认并同步前台</button></div>';
+      $('builderConfirm').innerHTML='<h5>确认修改「'+esc(ev.name)+'」</h5><p>'+summary+'已有订单和收款记录将保留。</p><div class="confirm-change">'+scheduleRows+priceRows+row('拍摄地点',esc(ev.publicConfig.location||'未填写'))+row('备注提示',esc(ev.publicConfig.remarkHint||'留空'))+'</div><div class="modal-actions"><button type="button" id="builderBack">返回修改</button><button type="button" id="builderPublish" class="primary">确认保存修改</button></div>';
+    }else $('builderConfirm').innerHTML='<h5>确认开启「'+esc(ev.name)+'」</h5><p>确认后，客人的预约页面会使用以下内容。'+(expectedActiveId?'当前届归档，原订单保留。':'这是你的第一届拍摄安排。')+'</p><div class="confirm-change">'+scheduleRows+priceRows+row('拍摄地点',esc(ev.publicConfig.location||'未填写'))+row('备注提示',esc(ev.publicConfig.remarkHint||'留空'))+'</div><p>返回修改可再次查看完整的客人页面预览。</p><div class="modal-actions"><button type="button" id="builderBack">返回修改</button><button type="button" id="builderPublish" class="primary">确认并同步前台</button></div>';
     $('builderBack').onclick=()=>{if(pending)return;$('builderError').textContent='';modal.classList.remove('confirming');$('builderConfirm').hidden=true;};
     $('builderPublish').onclick=async()=>{pending=true;const b=$('builderPublish');b.disabled=true;b.textContent='同步中…';
     try{
@@ -1835,7 +1997,7 @@ function openEventBuilder(editing){
       modal.classList.remove('show');
       selectAdminEvent(result.event);}catch(e){$('builderError').textContent=e.message;b.disabled=false;b.textContent='重试同步';}finally{pending=false;}};
   };
-  dates();selectPane('settings');modal.classList.remove('confirming');modal.classList.add('show');form.elements.name.focus();
+  pricingMode();dates();selectPane('settings');modal.classList.remove('confirming');modal.classList.add('show');form.elements.name.focus();
 };
 
 (() => {
@@ -1873,7 +2035,7 @@ async function openAppSettings(){
   const hints={email:'通过 Resend 发信。请填写 API Key、已验证域名下的发件地址和收件邮箱；QQ、163 等邮箱可作为收件地址。',webhook:'填写接收 JSON 消息的 HTTPS 地址。可选填 Bearer Token。',wecom:'填写企业微信群机器人的 Webhook 地址。',feishu:'填写飞书自定义机器人的 Webhook 地址。如启用关键词校验，请允许“拍摄排单”；暂不支持签名校验。',telegram:'填写你自己的 Bot Token 与接收消息的 Chat ID，先在 Telegram 启动机器人或将其加入群组。'};
   function renderForm(){
    $('settingsError').textContent='';const ev=ADMIN_HOME?null:currentViewEvent();
-   $('settingsContent').innerHTML='<section class="settings-section"><h3>价格设置</h3><button type="button" class="settings-price" id="settingsPrice" '+(!ev?'disabled':'')+'><span>'+esc(ev?.name||(EVENTS.length?'请先选择左侧的届次':'先创建第一届拍摄安排'))+'</span><strong>'+(ev?'¥'+esc(String(DATA?.config?.price??ev.price??0))+' <span aria-hidden="true">›</span>':'')+'</strong></button></section><section class="settings-section"><div class="settings-switch-row"><div><h3>脚本值守</h3><p>新消息自动通知，关闭网页也能继续运行。</p></div><label class="settings-toggle"><input type="checkbox" id="watchEnabled" role="switch" aria-label="开启脚本值守" '+(draft.enabled?'checked':'')+'><span></span></label></div><div id="watchFields" '+(!draft.enabled?'hidden':'')+'><label class="settings-label" for="watchChannel">通知渠道</label><select id="watchChannel"><option value="">请选择渠道</option>'+Object.entries(names).map(([v,n])=>'<option value="'+v+'" '+(draft.channel===v?'selected':'')+'>'+n+'</option>').join('')+'</select><p class="settings-hint" id="channelHint"></p><div id="watchCredentials"></div><div class="settings-events"><span class="settings-label">提醒事项</span>'+[['booking','新预约'],['cancel','取消预约'],['payment','客人付款通知']].map(([v,n])=>'<label><input type="checkbox" name="watchEvent" value="'+v+'" '+(draft.events.includes(v)?'checked':'')+'>'+n+'</label>').join('')+'</div><p class="settings-hint">客人的付款通知仍需你核对，不会自动标记为已收款。只通知开启后的新消息。</p></div></section><section class="settings-status"><span>运行状态</span><strong>'+(!original.enabled?'未开启':data.pending?'有 '+data.pending+' 条待发送':'已开启，等待新消息')+'</strong>'+(data.status.lastSuccess?'<p>'+ (original.channel==='email'?'最近邮件提交成功：':'最近发送成功：')+esc(chinaDateTime(data.status.lastSuccess))+'</p>':'')+(data.status.lastError?'<p class="settings-warning">'+esc(data.status.lastError)+'</p>':'')+((data.status.failed||data.status.dropped)?'<p>累计发送失败 '+(data.status.failed||0)+' 条 · 队列溢出 '+(data.status.dropped||0)+' 条</p>':'')+'</section><div class="settings-actions"><button type="button" id="watchTest" '+(!original.enabled?'disabled':'')+'>测试已保存渠道</button><button type="button" class="primary" id="watchSave">预览并确认</button></div>';
+   $('settingsContent').innerHTML='<section class="settings-section"><h3>价格设置</h3><button type="button" class="settings-price" id="settingsPrice" '+(!ev?'disabled':'')+'><span>'+esc(ev?.name||(EVENTS.length?'请先选择左侧的届次':'先创建第一届拍摄安排'))+'</span><strong>'+(ev?(ev.rates?'按张收费':'¥'+esc(String(DATA?.config?.price??ev.price??0)))+' <span aria-hidden="true">›</span>':'')+'</strong></button></section><section class="settings-section"><div class="settings-switch-row"><div><h3>脚本值守</h3><p>新消息自动通知，关闭网页也能继续运行。</p></div><label class="settings-toggle"><input type="checkbox" id="watchEnabled" role="switch" aria-label="开启脚本值守" '+(draft.enabled?'checked':'')+'><span></span></label></div><div id="watchFields" '+(!draft.enabled?'hidden':'')+'><label class="settings-label" for="watchChannel">通知渠道</label><select id="watchChannel"><option value="">请选择渠道</option>'+Object.entries(names).map(([v,n])=>'<option value="'+v+'" '+(draft.channel===v?'selected':'')+'>'+n+'</option>').join('')+'</select><p class="settings-hint" id="channelHint"></p><div id="watchCredentials"></div><div class="settings-events"><span class="settings-label">提醒事项</span>'+[['booking','新预约'],['cancel','取消预约'],['payment','客人付款通知']].map(([v,n])=>'<label><input type="checkbox" name="watchEvent" value="'+v+'" '+(draft.events.includes(v)?'checked':'')+'>'+n+'</label>').join('')+'</div><p class="settings-hint">客人的付款通知仍需你核对，不会自动标记为已收款。只通知开启后的新消息。</p></div></section><section class="settings-status"><span>运行状态</span><strong>'+(!original.enabled?'未开启':data.pending?'有 '+data.pending+' 条待发送':'已开启，等待新消息')+'</strong>'+(data.status.lastSuccess?'<p>'+ (original.channel==='email'?'最近邮件提交成功：':'最近发送成功：')+esc(chinaDateTime(data.status.lastSuccess))+'</p>':'')+(data.status.lastError?'<p class="settings-warning">'+esc(data.status.lastError)+'</p>':'')+((data.status.failed||data.status.dropped)?'<p>累计发送失败 '+(data.status.failed||0)+' 条 · 队列溢出 '+(data.status.dropped||0)+' 条</p>':'')+'</section><div class="settings-actions"><button type="button" id="watchTest" '+(!original.enabled?'disabled':'')+'>测试已保存渠道</button><button type="button" class="primary" id="watchSave">预览并确认</button></div>';
    $('settingsPrice').onclick=()=>{modal.classList.remove('show');editEventPrice();};
    $('watchEnabled').onchange=e=>{draft.enabled=e.target.checked;$('watchFields').hidden=!draft.enabled;};
    function credentials(){

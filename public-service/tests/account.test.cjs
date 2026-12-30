@@ -118,3 +118,24 @@ test('editing an event requires its own photographer and does not use another ev
  assert.ok((await (await call('/t/alice/api/order',{data:booking})).json()).id);
  assert.equal((await call(url,{cookie,data:{...edit,expected:updated,dates:ev.dates,shootDates:ev.shootDates}})).status,409);
 });
+
+test('hosted bookings preserve separate day schedules and pricing in exports',async()=>{
+ const {first,call}=await accounts();
+ const {cookie}=first,root='/t/alice';
+ const data={name:'Test',year:2027,dates:['5月1日','5月2日'],shootDates:{'5月1日':'2027-05-01','5月2日':'2027-05-02'},
+  slots:['12:30-13:00'],daySlots:{'5月1日':['12:30-13:00'],'5月2日':['14:00-14:30']},
+  price:0,rates:{base:30,basic:5,fine:12.5},publicConfig:{},requestId:crypto.randomUUID(),expectedActiveId:null};
+ const ev=(await (await call(root+'/admin/api/event-publish',{cookie,data})).json()).event;
+ const booking={eventId:ev.id,date:'5月2日',timeSlot:'14:00-14:30',cn:'Test',phone:'13900000000',character:'Example',
+  photos:{...data.rates,basicCount:4,fineCount:3},requestId:crypto.randomUUID()};
+ const {id}=await (await call(root+'/api/order',{data:booking})).json();
+ assert.ok(id);
+ const lookup=await (await call(root+'/api/my-orders',{data:{query:id}})).json();
+ assert.deepEqual(lookup.orders[0].photoCounts,{basic:4,fine:3});
+ assert.equal(lookup.orders[0].photos,undefined);
+ const out=await (await call(root+'/admin/api/export',{cookie,data:{}})).json();
+ assert.deepEqual(out.events[0].daySlots,data.daySlots);
+ assert.deepEqual(out.events[0].rates,data.rates);
+ assert.deepEqual(out.events[0].orders[0].photos,{...booking.photos,total:87.5});
+ assert.equal(out.events[0].orders[0].payment.amount,87.5);
+});

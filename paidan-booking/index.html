@@ -878,6 +878,15 @@
 .receipt-dialog::backdrop{background:#29243366;backdrop-filter:blur(4px)}.receipt-dialog h3{margin:0 0 10px;font-size:22px}.receipt-dialog p{font-size:14px;line-height:1.6;margin:0 0 16px;color:#746583}.receipt-dialog img{display:block;width:100%;height:auto;border-radius:12px}
 .receipt-actions{position:sticky;bottom:-20px;margin:0;padding:14px 0;background:#f7f4fb}.receipt-dialog :focus-visible,.receipt-buttons :focus-visible{outline:2px solid #8c7bb4;outline-offset:2px}
 @media(max-width:480px){.my-order-item{align-items:flex-start;flex-wrap:wrap}.my-order-info{min-width:0;overflow-wrap:anywhere;flex:1 1 180px}.my-order-cancel{min-height:44px}.receipt-buttons{gap:8px}.receipt-buttons button{font-size:14px;padding:10px}}
+#photoChoice { margin-top:16px; border-top:1px solid #e6dfef; padding-top:16px; color:#302b38; font-size:14px; }
+#photoChoice h3 { margin:0 0 8px; font-size:16px; }
+#photoChoice .fee-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 0; font-variant-numeric:tabular-nums; }
+#photoChoice small { display:block; color:#746787; font-size:12px; }
+#photoChoice .photo-qty { flex-shrink:0; color:#746787; }
+#photoChoice input { width:78px; padding:8px; min-height:40px; border:1px solid #ded6eb; border-radius:10px; background:#fff; text-align:center; font:inherit; font-size:16px; color:#292432; }
+#photoChoice .fee-total { margin-top:8px; padding:12px 0 2px; font-weight:600; border-top:1px solid #e6dfef; }
+#photoTotal { font-size:20px; }
+#photoReceipt { margin:10px 0 16px; padding:12px; background:#f7f4fc; border-radius:12px; font-size:14px; line-height:1.8; overflow-wrap:anywhere; }
 </style>
 <style id="photo-booking-desktop-style">
 .desktop-only { display:none; }
@@ -1198,6 +1207,13 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
           </div>
           <span class="error-msg">请选择预约时段</span>
         </div>
+        <section id="photoChoice" hidden aria-label="修图与费用">
+          <h3>修图与费用</h3>
+          <div class="fee-row"><span>基础拍摄费</span><span id="baseFee"></span></div>
+          <label class="fee-row"><span>普修 <small id="basicFee"></small></span><span class="photo-qty"><input id="basicCount" aria-label="普修张数" type="number" inputmode="numeric" min="0" max="9999" step="1" placeholder="0"> 张</span></label>
+          <label class="fee-row"><span>精修 <small id="fineFee"></small></span><span class="photo-qty"><input id="fineCount" aria-label="精修张数" type="number" inputmode="numeric" min="0" max="9999" step="1" placeholder="0"> 张</span></label>
+          <div class="fee-row fee-total"><span>合计</span><output id="photoTotal" aria-live="polite"></output></div>
+        </section>
 
         <div class="my-orders-link" id="myOrdersLink" style="font-size:14px;color:var(--accent)">📋 查看我的预约 / 取消</div>
         <div class="my-orders-panel" id="myOrdersPanel">
@@ -1390,6 +1406,38 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
 
     let booked = {};
     let CUR_DATES = DATES.slice(), CUR_SLOTS = TIME_SLOTS.slice();
+    let dailySlots=null,photoRates=null;
+    const guestSlots=day=>dailySlots?.[day]??CUR_SLOTS;
+    const photoChoice=document.getElementById('photoChoice');
+    function photoSummary(p){
+      return '基础拍摄费 ¥'+p.base+' · 普修 '+p.basicCount+' 张 × ¥'+p.basic+' · 精修 '+p.fineCount+' 张 × ¥'+p.fine+' · 合计 ¥'+p.total.toFixed(2);
+    }
+    function selectedPhotos(){
+      if(!photoRates)return null;
+      const count=id=>Number(document.getElementById(id).value);
+      const basicCount=count('basicCount'),fineCount=count('fineCount');
+      const {base,basic,fine}=photoRates;
+      const total=(Math.round(base*100)+Math.round(basic*100)*basicCount+Math.round(fine*100)*fineCount)/100;
+      return {base,basic,fine,basicCount,fineCount,total};
+    }
+    function refreshPhotoTotal(){
+      const p=selectedPhotos();
+      if(!p)return;
+      const valid=[p.basicCount,p.fineCount].every(n=>Number.isInteger(n)&&n>=0&&n<=9999);
+      document.getElementById('photoTotal').textContent=valid?'¥'+p.total.toFixed(2):'—';
+    }
+    photoChoice.addEventListener('input',refreshPhotoTotal);
+    document.getElementById('orderForm').addEventListener('reset',()=>queueMicrotask(refreshPhotoTotal));
+    function displayRates(event){
+      dailySlots=event.daySlots;
+      photoRates=event.rates;
+      photoChoice.hidden=!photoRates;
+      for(const el of photoChoice.querySelectorAll('input'))el.disabled=!photoRates;
+      if(!photoRates)return;
+      for(const k of ['base','basic','fine'])document.getElementById(k+'Fee').textContent='¥'+photoRates[k].toFixed(2)+(k==='base'?'':' / 张');
+      refreshPhotoTotal();
+    }
+
 
     // ============ 动态加载当前届配置 ============
     (async function loadEvent() {
@@ -1543,12 +1591,14 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
 
     function renderSlots() {
       const date = currentDate();
+      triggerText.textContent='请选择时间段';
+      trigger.classList.remove('has-value');
       select.innerHTML = '<option value="" disabled selected>请选择时间段</option>';
       optionsBox.innerHTML = '';
 
       let availableCount = 0;
 
-      CUR_SLOTS.forEach(slot => {
+      guestSlots(date).forEach(slot => {
         const taken = isBooked(date, slot);
         if (!taken) availableCount++;
 
@@ -1677,10 +1727,17 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       clearErrors();
       awarenessConfirmed = false;
 
+      const photos=selectedPhotos();
+      if(photos){
+        if(![photos.basicCount,photos.fineCount].every(n=>Number.isInteger(n)&&n>=0&&n<=9999)||photoChoice.querySelector('input:invalid')){showToast('请填写 0 到 9999 之间的整数张数');return;}
+        if(!photos.base&&!photos.basicCount&&!photos.fineCount){showToast('请至少选择一张普修或精修');return;}
+        if(photos.total>1000000){showToast('请核对修图张数和金额');return;}
+      }
       const fd = new FormData(form);
       const data = {
         date: fd.get('date'),
         timeSlot: fd.get('timeSlot'),
+        ...(photos?{photos}:{}),
         cn: (fd.get('cn') || '').trim(),
         phone: (fd.get('phone') || '').trim(),
         character: (fd.get('character') || '').trim(),
@@ -1744,6 +1801,13 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
         if (!booked[data.date].includes(data.timeSlot)) {
           booked[data.date].push(data.timeSlot);
           saveBooked();
+        }
+        const selected=result.photos||data.photos;
+        document.getElementById('photoReceipt')?.remove();
+        if(selected){
+          data.photos=selected;
+          const bill=document.createElement('p');bill.id='photoReceipt';bill.textContent=photoSummary(selected);
+          successSummary.after(bill);
         }
         successSummary.textContent = '你的预约：' + data.date + ' ' + data.timeSlot + ' · CN ' + data.cn;
         document.getElementById('successOrderId').textContent = result.id || '—';
@@ -1897,7 +1961,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
         id, title: document.getElementById('pageTitle').textContent,
         date: data.date, timeSlot: data.timeSlot, cn: data.cn, character: data.character,
         contacts: Array.from(successCard.querySelectorAll('.contact-row')).map(row => [row.querySelector('span').textContent, row.querySelector('strong').textContent]),
-        payment: successCard.querySelector('.pay-steps').innerText,
+        payment: (data.photos?photoSummary(data.photos)+'\n':'')+successCard.querySelector('.pay-steps').innerText,
         queryUrl: location.origin + location.pathname
       } : null;
       document.getElementById('copyOrderId').disabled = !bookingReceipt;
@@ -2044,12 +2108,12 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       CUR_DATES.forEach(date => {
         const title = document.createElement('div');
         title.className = 'admin-day-title';
-        title.textContent = date + '（已约 ' + (booked[date] || []).length + ' / ' + CUR_SLOTS.length + '）';
+        title.textContent = date + '（已约 ' + (booked[date] || []).length + ' / ' + guestSlots(date).length + '）';
         adminBody.appendChild(title);
 
         const grid = document.createElement('div');
         grid.className = 'slot-grid';
-        CUR_SLOTS.forEach(slot => {
+        guestSlots(date).forEach(slot => {
           const chip = document.createElement('div');
           chip.className = 'slot-chip' + (isBooked(date, slot) ? ' booked' : '');
           chip.textContent = slot;
@@ -2089,12 +2153,13 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
 
 <script>
 function applyPublicEventConfig(event) {
+  displayRates(event);
   const c=event.publicConfig||{};document.documentElement.classList.remove('unconfigured');document.getElementById('orderForm').style.display='';
   const set=(id,text)=>{const node=document.getElementById(id);if(node)node.textContent=text||'';};
   set('pageSub',c.subtitle);
   const notice=document.querySelector('.notice');notice.replaceChildren();
   const first=event.slots?.[0]?.match(/(\d\d):(\d\d)-(\d\d):(\d\d)/),duration=first?(+first[3]*60+ +first[4])-(+first[1]*60+ +first[2]):null;
-  [['拍摄地点',c.location],['拍摄设备',c.equipment],['灯光设备',c.lighting],['拍摄时长',duration?'每个时段 '+duration+' 分钟，请按时到场':''],['正常单价',typeof event.price==='number'?'¥'+event.price:''],['迟到说明',c.late],['补充须知',c.extra]].forEach(([label,value])=>{if(!value)return;const strong=document.createElement('strong');strong.textContent=label+'：';notice.append(strong,document.createTextNode(value),document.createElement('br'));});
+  [['拍摄地点',c.location],['拍摄设备',c.equipment],['灯光设备',c.lighting],['拍摄时长',duration?'每个时段 '+duration+' 分钟，请按时到场':''],['正常单价',!event.rates&&typeof event.price==='number'?'¥'+event.price:''],['迟到说明',c.late],['补充须知',c.extra]].forEach(([label,value])=>{if(!value)return;const strong=document.createElement('strong');strong.textContent=label+'：';notice.append(strong,document.createTextNode(value),document.createElement('br'));});
   const remark=document.querySelector('[name=remark]');if(remark)remark.placeholder=c.remarkHint||'';
   const contacts=document.querySelectorAll('.contact-row strong');if(contacts[0])contacts[0].textContent=c.photographer||'';if(contacts[1])contacts[1].textContent=c.phone||'';
   set('wechatId',c.wechat);set('alipayId',c.alipay);
@@ -2106,9 +2171,11 @@ function applyPublicEventConfig(event) {
   document.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();},true);
   window.addEventListener('message',e=>{
     if(e.origin!==location.origin||e.source!==parent||e.data?.type!=='photo-booking-event-preview')return;
-    const event=e.data.event;CUR_DATES=event.dates?.length?event.dates:['待设置日期'];CUR_SLOTS=event.slots||[];booked={};
+    const event=e.data.event,nextDates=event.dates?.length?event.dates:['待设置日期'];
+    const changed=JSON.stringify(nextDates)!==JSON.stringify(CUR_DATES)||!document.querySelector('#dateRadioGroup input');
+    CUR_DATES=nextDates;CUR_SLOTS=event.slots||[];booked={};
     document.getElementById('pageTitle').textContent=(event.name||'新一届漫展')+' · 漫展排单预约';
-    renderDateRadios();renderSlots();applyPublicEventConfig(event);
+    applyPublicEventConfig(event);if(changed)renderDateRadios();renderSlots();
     const b=document.getElementById('submitBtn');b.textContent='提交预约 · 预览';b.disabled=true;
     // Show the actual post-submit contact panel too, so all customer copy can be reviewed.
     const card=document.getElementById('successCard');card.classList.add('show');card.querySelector('h2').textContent='提交后 · 联系与付款';
@@ -2150,7 +2217,7 @@ async function submitBooking(data){
 submitToSheet=submitBooking;
 fetchRemoteBooked=async function(){
  if(new URLSearchParams(location.search).has('event-preview')||!bookingEventId)return;
- try{const r=await fetch('/api/booked',{cache:'no-store'}),j=await r.json();if(!j.ok)return;if(j.eventId&&j.eventId!==bookingEventId){submitBtn.disabled=true;submitBtn.textContent='当前届已更新，请刷新页面';return;}const prev=select.value;booked=ensureDay(j.booked||{});renderSlots();if(prev&&!isBooked(currentDate(),prev)){select.value=prev;triggerText.textContent=prev;}else{select.value='';triggerText.textContent='请选择时间段';}}catch{}
+ try{const r=await fetch('/api/booked',{cache:'no-store'}),j=await r.json();if(!j.ok)return;if(j.eventId&&j.eventId!==bookingEventId){submitBtn.disabled=true;submitBtn.textContent='当前届已更新，请刷新页面';return;}const prev=select.value;booked=ensureDay(j.booked||{});renderSlots();if(prev&&guestSlots(currentDate()).includes(prev)&&!isBooked(currentDate(),prev)){select.value=prev;triggerText.textContent=prev;trigger.classList.add('has-value');}else{select.value='';triggerText.textContent='请选择时间段';}}catch{}
 };
 async function reportBookingPayment(){
  const button=document.getElementById('payYes');button.disabled=true;
@@ -2228,7 +2295,7 @@ async function reportBookingPayment(){
   function details(order,trigger){
     const d=dialog('预约详情',trigger),list=node('dl');
     if(order.limited){for(const [label,value] of [['场次',order.eventName],['CN',order.cn],['角色',order.character]])list.append(node('dt',label),node('dd',value));d.append(list,node('p','此记录仅凭 CN 关联，只展示基本信息。完整预约信息可联系摄影师确认关联。'));const close=node('button','关闭','primary');close.onclick=()=>d.close();const actions=node('div',undefined,'customer-dialog-actions');actions.append(close);d.append(actions);d.showModal();return;}
-    for(const [label,value] of [['场次',order.eventName],['拍摄时间',order.date+' '+order.timeSlot],['CN',order.cn],['角色',order.character],['备注',order.remark||'未填写'],['支付状态',status(order)[0]],[order.isRecord?'记录类型':'订单号',order.isRecord?'历史表格':order.id]])list.append(node('dt',label),node('dd',value));d.append(list);
+    for(const [label,value] of [['场次',order.eventName],['拍摄时间',order.date+' '+order.timeSlot],['CN',order.cn],['角色',order.character],['备注',order.remark||'未填写'],...(order.photos?[['修图明细',photoSummary(order.photos)],['本单金额','¥'+(order.payment?.amount??order.photos.total).toFixed(2)]]:[]),['支付状态',status(order)[0]],[order.isRecord?'记录类型':'订单号',order.isRecord?'历史表格':order.id]])list.append(node('dt',label),node('dd',value));d.append(list);
     if(!order.isRecord&&!order.cancelled&&order.eventStatus==='active'){
       const tools=node('div',undefined,'customer-detail-tools');
       if(status(order)[1]!=='paid'&&!order.paymentReportedAt){const paid=node('button','已确认');paid.type='button';paid.onclick=()=>{d.close();confirmOrderAction(order,'paid',trigger);};tools.append(paid);}

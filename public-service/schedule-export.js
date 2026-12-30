@@ -8,7 +8,7 @@ function booking(o,ev,imported=false){
  return {
   id:o.id||'',date:ev.shootDates?.[o.date]||o.date,timeSlot:o.timeSlot||o.time,
   cn:o.cn,phone:o.phone||'',character:o.character,remark:o.remark||'',
-  source:imported?'import':o.manual?'manual':'online',createdAt:o.createdAt||null,
+  photos:o.photos,source:imported?'import':o.manual?'manual':'online',createdAt:o.createdAt||null,
   cancelled:!!o.cancelled,cancelledAt:o.cancelledAt||null,hasReference:!!o.hasAttach,
   payment:{
    status:p.status||(o.paid?'paid':'unpaid'),mode:p.mode||null,amount:p.amount??o.amount??null,
@@ -45,8 +45,8 @@ export async function exportSchedule(ctx,env,params){
    orders.push(...await Promise.all(batch.map(async id=>booking(await read(prefix+'o:'+id),ev))));
   }
   for(let i=Math.max(ids.length,offset);i<end;i++)orders.push(booking(records[i-ids.length],ev,true));
-  const {id,name,year,status,dates,shootDates,slots,price,createdAt}=ev;
-  events.push({id,name,year,status,dates,shootDates,slots,price,createdAt,booked:await read(prefix+'booked',{}),orders});
+  const {id,name,year,status,dates,shootDates,slots,daySlots,rates,price,createdAt}=ev;
+  events.push({id,name,year,status,dates,shootDates,slots,daySlots,rates,price,createdAt,booked:await read(prefix+'booked',{}),orders});
   remaining-=orders.length;
   if(end===ids.length+records.length){event++;offset=0;}else offset=end;
  }

@@ -32,6 +32,8 @@ export function classifyEntry(request){
    const action=local.slice('/admin/api/'.length);if(unavailable.has(action))bad('公共服务不开放该接口',403);
    if(action==='export')group='download';
    if(!adminPosts.has(action))bad('页面不存在',404);method='POST';maxBody=action==='payment-record'?8*1024*1024:64000;
+   // Editing sends both the original and replacement 14-day timetable.
+   if(action==='event-update')maxBody=96*1024;
   }else bad('页面不存在',404);
  }
  if(request.method!==method)throw Object.assign(Error('请求方式不支持'),{status:405,allow:method});

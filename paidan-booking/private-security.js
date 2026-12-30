@@ -69,6 +69,8 @@ export async function privateGuard(request,env) {
   if(!method)privateFail('页面不存在',404);
   if(request.method!==method)privateFail('请求方式不支持',405,{allow:method});
   if(path.startsWith('/admin/api/'))max=['/admin/api/payment-record','/admin/api/records-merge','/admin/api/event-import'].includes(path)?8*1024*1024:64000;
+  // Editing sends both the original and replacement 14-day timetable.
+  if(path==='/admin/api/event-update')max=96*1024;
   if(path==='/api/attach'){max=6*1024*1024;group='UPLOAD';}
   else if(path==='/admin/auth/login'){max=2048;group='AUTH';}
   else if(['/api/auth/login','/api/customer/auth/login','/api/customer/auth/register','/api/customer/auth/recover'].includes(path)){max=4096;group='CUSTOMER_AUTH';}

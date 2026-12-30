@@ -2,7 +2,7 @@
 import INDEX_HTML from "./index.html";
 import ADMIN_HTML from "./admin.html";
 
-import { extendedRoutes, TransactionalStore } from "./backend.js";
+import { extendedRoutes, TransactionalStore, slotsForDay, priceBooking } from "./backend.js";
 import { privateGuard, privateAuthorize, privateHarden, privateError } from "./private-security.js";
 import { customerAuthorize, customerBusiness } from "./customer-accounts.js";
 const KV_EVENTS = "events";
@@ -113,7 +113,7 @@ const handler = {
     if (path === "/api/event" && request.method === "GET") {
       const ev = await getActiveEvent(env);
       if (!ev) return json({ ok: true, event: null });
-      return json({ ok: true, event: { id: ev.id, name: ev.name, dates: ev.dates, slots: ev.slots, year:ev.year, shootDates:ev.shootDates, price:ev.price, publicConfig:ev.publicConfig } });
+      return json({ ok: true, event: { id: ev.id, name: ev.name, dates: ev.dates, slots: ev.slots, daySlots:ev.daySlots, rates:ev.rates, year:ev.year, shootDates:ev.shootDates, price:ev.price, publicConfig:ev.publicConfig } });
     }
 
     if (path === "/api/events" && request.method === "GET") {
@@ -136,7 +136,7 @@ const handler = {
       const ev = await getActiveEvent(env);
       if (!ev) return json({ ok: false, error: "no active event" }, 404);
       if(data.eventId!==ev.id)return json({ok:false,eventChanged:true,error:"预约场次已更新，请刷新页面重新填写"},409);
-      if (!ev.dates.includes(date) || !ev.slots.includes(timeSlot)) return json({ ok: false, error: "invalid date/slot" }, 400);
+      if (!ev.dates.includes(date) || !slotsForDay(ev,date).includes(timeSlot)) return json({ ok: false, eventChanged:true, error: "拍摄日期或时段已更新，请刷新后重新选择。" }, 409);
       if (!cn || !/^1[3-9]\d{9}$/.test(phone || "") || !character) return json({ ok: false, error: "invalid fields" }, 400);
 
       const reqId=data.requestId;
@@ -149,6 +149,7 @@ const handler = {
 
       const id = newOrderId();
       const order = { id, eventId: ev.id, customerId, date, timeSlot, cn: String(cn).slice(0, 30), phone: String(phone).slice(0, 11), character: String(character).slice(0, 50), remark: String(remark || "").slice(0, 100), paid: false, createdAt: new Date().toISOString() };
+      try{priceBooking(ev,data,order);}catch(e){return json({ok:false,error:e.message},400);}
       await putJSON(env, "e:" + ev.id + "/o:" + id, order);
       const ids = await getJSON(env, "e:" + ev.id + "/orders", []);
       ids.push(id);
@@ -158,7 +159,7 @@ const handler = {
       await putJSON(env, "e:" + ev.id + "/booked", booked);
       if(customerId){await putJSON(env,'customer-profile:'+customerId,{cn:order.cn,phone:order.phone});const key='customer-orders:'+customerId,refs=await getJSON(env,key,[]);refs.unshift({id,eventId:ev.id});await putJSON(env,key,refs);}
       await putJSON(env,"order-request:"+reqId,{id,data,customerId});
-      return json({ ok: true, id });
+      return json({ ok: true, id, photos:order.photos });
     }
 
     if (path === "/api/paid" && request.method === "POST") {
@@ -340,7 +341,7 @@ const handler = {
         const ev = await adminEvent();
         if (!ev) return json({ ok: false, error: "no event" }, 404);
         if(ev.status!=="active")return json({ok:false,error:"归档届不能更改排期"},409);
-        if (!ev.dates.includes(date) || !ev.slots.includes(slot)) return json({ ok: false, error: "invalid" }, 400);
+        if (!ev.dates.includes(date) || !slotsForDay(ev,date).includes(slot)) return json({ ok: false, error: "invalid" }, 400);
         const orders = await getAllOrders(env, ev);
         for (const o of orders) {
           if (!o.cancelled && o.date === date && o.timeSlot === slot) {
@@ -363,12 +364,13 @@ const handler = {
         const ev = await adminEvent();
         if (!ev) return json({ ok: false, error: "no event" }, 404);
         if(ev.status!=="active")return json({ok:false,error:"归档届不能更改排期"},409);
-        if (!ev.dates.includes(date) || !ev.slots.includes(slot)) return json({ ok: false, error: "invalid date/slot" }, 400);
+        if (!ev.dates.includes(date) || !slotsForDay(ev,date).includes(slot)) return json({ ok: false, error: "invalid date/slot" }, 400);
         if (!cn || !/^1[3-9]\d{9}$/.test(phone || "") || !character) return json({ ok: false, error: "invalid fields" }, 400);
         const booked = await getBooked(env, ev);
         if (booked[date].includes(slot)) return json({ ok: false, conflict: true, error: "slot taken" }, 409);
         const id = newOrderId();
         const order = { id, eventId: ev.id, date, timeSlot: slot, cn: String(cn).slice(0, 30), phone: String(phone).slice(0, 11), character: String(character).slice(0, 50), remark: String(remark || "").slice(0, 100), paid: false, manual: true, createdAt: new Date().toISOString() };
+        try{priceBooking(ev,data,order);}catch(e){return json({ok:false,error:e.message},400);}
         await putJSON(env, "e:" + ev.id + "/o:" + id, order);
         const ids = await getJSON(env, "e:" + ev.id + "/orders", []);
         ids.push(id);
@@ -385,6 +387,7 @@ const handler = {
         if (!ev) return json({ ok: false, error: "no event" }, 404);
         const o = data && data.id ? await getJSON(env, "e:" + ev.id + "/o:" + data.id, null) : null;
         if (!o) return json({ ok: false, error: "not found" }, 404);
+        if(o.photos)return json({ok:false,error:'按张收费请使用登记收款。'},409);
         o.paid = !!(data && data.paid);
         if (o.paid) {
           o.paidAt = new Date().toISOString();
@@ -429,7 +432,7 @@ const handler = {
         const ev = await adminEvent();
         if (!ev) return json({ ok: false, error: "no event" }, 404);
         if(ev.status!=="active")return json({ok:false,error:"归档届不能更改排期"},409);
-        if (!ev.dates.includes(date) || !ev.slots.includes(slot)) return json({ ok: false, error: "invalid" }, 400);
+        if (!ev.dates.includes(date) || !slotsForDay(ev,date).includes(slot)) return json({ ok: false, error: "invalid" }, 400);
         const booked = await getBooked(env, ev);
         if (want && !booked[date].includes(slot)) booked[date].push(slot);
         if (!want) booked[date] = booked[date].filter(s => s !== slot);

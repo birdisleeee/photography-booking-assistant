@@ -6,12 +6,56 @@ const read=async(env,key,fallback=null)=>{const v=await env.PAIDAN_KV.get(key);r
 const write=(env,key,value)=>env.PAIDAN_KV.put(key,JSON.stringify(value));
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const amount=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1000000&&Math.abs(v*100-Math.round(v*100))<1e-6;
+export const slotsForDay=(event,day)=>event.daySlots?.[day]??event.slots??[];
+function validRates(r){
+ return r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).length===3&&['base','basic','fine'].every(k=>amount(r[k]));
+}
+function quote(rates,counts){
+ const {basicCount,fineCount}=counts||{};
+ if(![basicCount,fineCount].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=9999))throw Error('修图张数须为 0 到 9999 之间的整数。');
+ if(!basicCount&&!fineCount&&!rates.base)throw Error('请至少选择一张普修或精修。');
+ const {base,basic,fine}=rates;
+ const total=(Math.round(base*100)+basicCount*Math.round(basic*100)+fineCount*Math.round(fine*100))/100;
+ if(!amount(total))throw Error('请核对修图张数和金额。');
+ return {base,basic,fine,basicCount,fineCount,total};
+}
+// Prices come from the saved event, never from a customer-supplied total.
+export function priceBooking(event,data,order){
+ if(!event.rates&&!data.photos)return;
+ if(!event.rates||!['base','basic','fine'].every(k=>data.photos?.[k]===event.rates[k]))
+  throw Error('收费方式或单价已更新，请刷新后核对。');
+ order.photos=quote(event.rates,data.photos);
+ order.amount=order.photos.total;
+ order.payment={mode:'normal',status:'unpaid',amount:order.amount};
+}
+function changePhotos(target,d){
+ if(!target.photos||!equal(target.photos,d.expected?.photos)||!equal(target.payment?.updatedAt??null,d.expected?.paymentAt??null))
+  return reply({ok:false,error:'订单已更新，请刷新后再修改。'},409);
+ let next;
+ try{next=quote(target.photos,d.changes.photos);}catch(e){return reply({ok:false,error:e.message},400);}
+ const p=target.payment;
+ // Only open, regular-price bills follow changes in quantity.
+ if(!target.paid&&p?.mode==='normal'&&p.status!=='paid'){
+  if(p.status==='deposit'&&p.depositAmount>next.total)return reply({ok:false,error:'新金额低于已收定金，请先核对收款。'},409);
+  p.amount=target.amount=next.total;
+ }
+ target.photos=next;
+}
+function validateSlots(slots,allowEmptySlots){
+ if(!Array.isArray(slots)||(!allowEmptySlots&&!slots.length)||slots.length>100)throw Error('请设置拍摄时段');
+ let last=-1;for(const slot of slots){const m=typeof slot==='string'&&slot.match(/^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/);if(!m)throw Error('时段格式无效');const a=+m[1]*60+ +m[2],b=+m[3]*60+ +m[4];if(a>=b||a<last)throw Error('时段不能重叠');last=b;}
+}
 function validateEvent(d,allowEmptySlots=false){
  if(typeof d.name!=='string'||!d.name.trim()||d.name.length>40||!Number.isInteger(d.year)||d.year<2000||d.year>2100||!amount(d.price))throw Error('名称、年份或单价无效');
  if(!Array.isArray(d.dates)||!d.dates.length||d.dates.length>14||new Set(d.dates).size!==d.dates.length)throw Error('日期不能重复，最多14天');
  for(const day of d.dates){const iso=d.shootDates?.[day];if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||'')||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso||Number(iso.slice(0,4))!==d.year||day!==Number(iso.slice(5,7))+'月'+Number(iso.slice(8,10))+'日')throw Error('拍摄日期无效');}
- if(!Array.isArray(d.slots)||(!allowEmptySlots&&!d.slots.length)||d.slots.length>100)throw Error('请设置拍摄时段');
- let last=-1;for(const slot of d.slots){const m=typeof slot==='string'&&slot.match(/^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/);if(!m)throw Error('时段格式无效');const a=+m[1]*60+ +m[2],b=+m[3]*60+ +m[4];if(a>=b||a<last)throw Error('时段不能重叠');last=b;}
+ validateSlots(d.slots,allowEmptySlots);
+ if(d.daySlots!=null){
+  if(typeof d.daySlots!=='object'||Array.isArray(d.daySlots)||Object.keys(d.daySlots).length!==d.dates.length||!equal(d.daySlots[d.dates[0]],d.slots))
+   throw Error('请核对每日拍摄时间');
+  for(const day of d.dates)validateSlots(d.daySlots[day],false);
+ }
+ if(d.rates!=null&&!validRates(d.rates))throw Error('请核对基础拍摄费和修图单价');
  const limits={subtitle:150,location:150,equipment:150,lighting:150,late:1000,extra:1000,remarkHint:200,photographer:40,phone:30,wechat:80,alipay:80,paymentNote:1000};
  if(!d.publicConfig||typeof d.publicConfig!=='object'||Array.isArray(d.publicConfig)||Object.entries(d.publicConfig).some(([k,v])=>!Object.hasOwn(limits,k)||typeof v!=='string'||v.length>limits[k]))throw Error('客人页面设置无效');
 }
@@ -21,6 +65,10 @@ async function updateEvent(env,events,ev,selected,d){
   return reply({ok:false,error:'届次不匹配，请重新打开本届设置。'},409);
  const fields=['name','year','dates','shootDates','slots','price','publicConfig'];
  const next=Object.fromEntries(fields.map(k=>[k,d[k]]));
+ if((ev.daySlots&&!Object.hasOwn(d,'daySlots'))||(ev.rates&&!Object.hasOwn(d,'rates')))
+  return reply({ok:false,error:'编辑页面已更新，请刷新后再修改。'},409);
+ if(d.daySlots!==undefined)next.daySlots=d.daySlots;
+ if(d.rates!==undefined)next.rates=d.rates;
  const noSchedule=ev.status==='archived'&&!ev.slots?.length&&Array.isArray(next.slots)&&!next.slots.length;
  try{
   validateEvent(next,noSchedule);
@@ -39,14 +87,14 @@ async function updateEvent(env,events,ev,selected,d){
  const oldYear=ev.year||Number(yearPrefix?.length===2?'20'+yearPrefix:yearPrefix)||new Date(ev.createdAt).getUTCFullYear();
  const keepsDay=day=>next.dates.includes(day)&&(ev.shootDates?.[day]
   ? next.shootDates[day]===ev.shootDates[day] : next.year===oldYear);
- const keepsSlot=(day,slot)=>keepsDay(day)&&next.slots.includes(slot);
+ const keepsSlot=(day,slot)=>keepsDay(day)&&slotsForDay(next,day).includes(slot);
  const conflict=(day,slot='')=>reply({ok:false,error:day+' '+slot+' 已有预约或已锁定，请保留原日期和时段。'},409);
  const booked=await read(env,prefix+'booked',{});
  for(const [day,slots] of Object.entries(booked)){
   for(const slot of slots)if(!keepsSlot(day,slot))return conflict(day,slot);
  }
  // Older records may not have a matching lock. Check them before narrowing a schedule.
- if(!ev.dates.every(keepsDay)||!(ev.slots||[]).every(slot=>next.slots.includes(slot))){
+ if(ev.dates.some(day=>!keepsDay(day)||slotsForDay(ev,day).some(slot=>!keepsSlot(day,slot)))){
   for(const id of await read(env,prefix+'orders',[])){
    const order=await read(env,prefix+'o:'+id);
    if(order&&!order.cancelled&&!keepsSlot(order.date,order.timeSlot))return conflict(order.date,order.timeSlot);
@@ -88,7 +136,7 @@ export async function extendedRoutes(request,env,options={}){
   const prior=await read(env,'publish:'+d.requestId);
   if(prior)return prior.digest===digest?reply({ok:true,event:prior.event}):reply({ok:false,error:'请求内容已变化，请重新打开草稿'},409);
   if(d.expectedActiveId!==(active?.id||null))return reply({ok:false,error:'当前届已变化，请重新核对后发布'},409);
-  const event={id:'ev-'+crypto.randomUUID().slice(0,8),name:d.name.trim(),status:'active',year:d.year,dates:d.dates,shootDates:d.shootDates,slots:d.slots,price:d.price,publicConfig:d.publicConfig,createdAt:new Date().toISOString()};
+  const event={id:'ev-'+crypto.randomUUID().slice(0,8),name:d.name.trim(),status:'active',year:d.year,dates:d.dates,shootDates:d.shootDates,slots:d.slots,price:d.price,...(d.daySlots?{daySlots:d.daySlots}:{}),...(d.rates?{rates:d.rates}:{}),publicConfig:d.publicConfig,createdAt:new Date().toISOString()};
   for(const e of events)if(e.status==='active')e.status='archived';events.unshift(event);
   await write(env,'e:'+event.id+'/config',{price:d.price});await write(env,'e:'+event.id+'/booked',{});await write(env,'e:'+event.id+'/orders',[]);
   await write(env,'events',events);await write(env,'publish:'+d.requestId,{digest,event});return reply({ok:true,event});
@@ -138,12 +186,17 @@ export async function extendedRoutes(request,env,options={}){
   const limits={cn:30,phone:11,character:50,remark:100},changes=d.changes||{};
   if(Object.keys(changes).length!==1)return reply({ok:false,error:'每次修改一个字段'},400);
   const [field,value]=Object.entries(changes)[0];
-  if(!limits[field]||typeof value!=='string'||value.length>limits[field]||(field!=='remark'&&!value.trim())||(field==='phone'&&!/^1[3-9]\d{9}$/.test(value)))return reply({ok:false,error:'字段内容无效'},400);
-  if((target[field]||'')!==d.expected?.[field])return reply({ok:false,error:'记录已变化，请刷新'},409);target[field]=value;
+  if(field==='photos'&&!isRecord){
+   const conflict=changePhotos(target,d);
+   if(conflict)return conflict;
+  }else{
+   if(!Object.hasOwn(limits,field)||typeof value!=='string'||value.length>limits[field]||(field!=='remark'&&!value.trim())||(field==='phone'&&!/^1[3-9]\d{9}$/.test(value)))return reply({ok:false,error:'字段内容无效'},400);
+   if((target[field]||'')!==d.expected?.[field])return reply({ok:false,error:'记录已变化，请刷新'},409);target[field]=value;
+  }
  }else{
   const p=d.payment||{},config=await read(env,prefix+'config',{});
   if(!['normal','free','discount'].includes(p.mode)||!['paid','deposit','unpaid'].includes(p.status)||!amount(p.amount))return reply({ok:false,error:'收款内容无效'},400);
-  if(p.mode==='normal'&&p.amount!==(config.price??0)&&!(options.batch&&before.payment?.mode==='normal'&&before.payment.amount===p.amount))return reply({ok:false,error:'单价已更新，请重新确认'},409);
+  if(p.mode==='normal'&&p.amount!==(target.photos?.total??config.price??0)&&!(options.batch&&before.payment?.mode==='normal'&&before.payment.amount===p.amount))return reply({ok:false,error:'单价已更新，请重新确认'},409);
   if(p.mode==='free'&&(p.amount!==0||p.status!=='paid'))return reply({ok:false,error:'免单必须为0元'},400);
   if(p.mode==='discount'&&(typeof p.reason!=='string'||!p.reason.trim()||p.reason.length>300))return reply({ok:false,error:'请填写优惠原因'},400);
   if(p.status==='deposit'&&(!amount(p.depositAmount)||p.depositAmount<=0||p.depositAmount>p.amount))return reply({ok:false,error:'定金无效'},400);
