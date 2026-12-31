@@ -53,6 +53,7 @@
 | 通知渠道 | 需要准备 |
 | --- | --- |
 | 系统通知 | 使用支持 Web Push 的浏览器，通过 HTTPS 打开后台并授权本机。iPhone 和 iPad 先添加到主屏幕。 |
+| 排单助手 QQ | 站点开通后，私聊专用机器人发送绑定码，在后台输入回复的确认码。[接入步骤](./paidan-booking/WATCHER.md#排单助手-qq) |
 | 我的 AI 助手 | 支持通知的公网 HTTPS 接收地址和独立 Bearer 令牌。 |
 | ChatGPT Dot | [部署接收服务](./paidan-booking/dot/README.md)，在 Dot 中订阅 `booking.notice`。 |
 | 通用 Webhook | 接收通知的 HTTPS 网址，可选鉴权 Token。 |
@@ -63,7 +64,7 @@
 | QQ 机器人（第三方） | 在 PushPlus 绑定自己的 QQ，填写专用消息 Token。 |
 | 个人微信（第三方） | 在 PushPlus 绑定微信 ClawBot 并激活，填写专用消息 Token。已有助手绑定时请先看下方说明。 |
 
-每个渠道都有可拖动的接入说明。点击下拉框下方的说明可查看获取步骤和测试方法。Webhook、AI 助手和 Dot 支持复制接入说明。系统通知仅显示提醒类型与拍摄时段。QQ、个人微信依赖第三方 PushPlus，项目未实测送达，发送需要实名认证并可能收费。个人微信只能绑定一个 ClawBot，已有绑定请选「我的 AI 助手」转发。
+每个渠道都有可拖动的接入说明。点击下拉框下方的说明可查看获取步骤和测试方法。Webhook、AI 助手和 Dot 支持复制接入说明。系统通知和排单助手 QQ 仅显示提醒类型与拍摄时段。标有「第三方」的 QQ 和个人微信选项依赖 PushPlus，项目未实测送达，发送需要实名认证并可能收费。个人微信只能绑定一个 ClawBot，已有绑定请选「我的 AI 助手」转发。
 
 当前每个实例配置一个渠道，由使用者自行选择，不绑定作者的 QQ 或其他个人账号。邮件可发到 QQ、163、Gmail 等邮箱，发信使用 Resend，不使用邮箱密码或 SMTP 授权码。
 
@@ -161,6 +162,7 @@ Enable notifications in the admin settings to receive alerts for **new bookings,
 | Feishu | A custom bot Webhook URL. |
 | Telegram | A bot token and chat ID. |
 | Email | A Resend API key, a sender address on a verified domain, and a recipient address. |
+| Dedicated QQ bot | If enabled by the operator, send the binding code in a private QQ chat, then enter the reply code in the dashboard. Only the event type and time are sent. |
 | QQ Bot (third-party) | Pair your QQ account through PushPlus and enter a dedicated message token. |
 | Personal WeChat (third-party) | Pair and activate ClawBot through PushPlus. Use the agent option if you already have a bot paired. |
 

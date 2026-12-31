@@ -1,3 +1,4 @@
+import {qqHub,qqReady} from './core/qq-bot.js';
 import {json,bad,random,digest,passwordHash,same,readJSON,cookies,sessionCookie} from './security.js';
 import {imageMaintenance} from './core/image-storage.js';
 import {emptyQuota,validateQuota,QUOTA_FIELDS} from './quota.js';
@@ -5,7 +6,9 @@ const publicUser=u=>({id:u.id,username:u.username,name:u.name,slug:u.slug,status
 export const defaultPolicy=()=>({revision:0,registrationOpen:false,maxActiveAccounts:0,maxAccounts:0,maxPending:0,globalRequestsPerDay:0,quotaBudget:emptyQuota()});
 export class Registry {
  constructor(ctx,env){this.storage=ctx.storage;this.env=env;this.queue=Promise.resolve();}
- fetch(r){const p=this.queue.then(()=>this.run(r)).catch(e=>json({ok:false,error:e.status?e.message:'服务暂时不可用'},e.status||500,e.retryAfter?{'Retry-After':String(e.retryAfter)}:{}));this.queue=p.catch(()=>{});return p;}
+ fetch(r){
+  if(r.url==='https://booking.internal/qq-hub')return qqHub(r,this.env,this.storage);
+  const p=this.queue.then(()=>this.run(r)).catch(e=>json({ok:false,error:e.status?e.message:'服务暂时不可用'},e.status||500,e.retryAfter?{'Retry-After':String(e.retryAfter)}:{}));this.queue=p.catch(()=>{});return p;}
  async alarm(){const now=Date.now();for(const prefix of ['session:','rate:']){const rows=await this.storage.list({prefix});for(const [k,v] of rows)if((v.expires||0)<now)await this.storage.delete(k);}await this.storage.setAlarm(now+3600000);}
  async limit(key,max,window){const now=Date.now(),old=await this.storage.get('rate:'+key),bucket=old&&old.expires>now?old:{count:0,expires:now+window};if(bucket.count>=max)throw Object.assign(Error('请求过于频繁，请稍后重试'),{status:429,retryAfter:Math.max(1,Math.ceil((bucket.expires-now)/1000))});bucket.count++;await this.storage.put('rate:'+key,bucket);if(!await this.storage.getAlarm())await this.storage.setAlarm(now+3600000);}
  async session(r){const token=cookies(r).pb_session;if(!/^[a-f0-9]{64}$/.test(token||''))return null;const s=await this.storage.get('session:'+await digest(token));return s&&s.expires>Date.now()?s:null;}
@@ -24,7 +27,9 @@ export class Registry {
   if(path==='/service/api/register'){
    await this.limit('auth:global',60,60000);await this.limit('register:'+ip,3,3600000);if(!policy.registrationOpen)bad('暂未开放注册申请',403);const users=await storage.list({prefix:'user:'});if(users.size>=policy.maxAccounts||[...users.values()].filter(u=>u.status==='pending').length>=policy.maxPending)bad('申请名额暂满，请联系运营者',429);
    const d=await readJSON(r);if(typeof d.username!=='string'||!/^[a-z][a-z0-9_-]{3,23}$/.test(d.username)||typeof d.password!=='string'||d.password.length<12||d.password.length>128||typeof d.name!=='string'||!d.name.trim()||d.name.length>40||typeof d.contact!=='string'||!d.contact.trim()||d.contact.length>120||typeof d.reason!=='string'||!d.reason.trim()||d.reason.length>500)bad('请完整填写账号、12位以上密码、称呼、联系方式和用途');
-   if(await storage.get('username:'+d.username))bad('账号名已使用');const id=crypto.randomUUID(),salt=random(),u={id,username:d.username,name:d.name.trim(),contact:d.contact.trim(),reason:d.reason.trim(),slug:d.username,status:'pending',quota:emptyQuota(),revision:0,createdAt:new Date().toISOString(),salt,passwordHash:await passwordHash(d.password,salt)};
+   const notifyQQ=qqReady(this.env)?d.notifyQQ??'':'';
+   if(typeof notifyQQ!=='string'||notifyQQ&&!/^[1-9]\d{4,11}$/.test(notifyQQ))bad('请检查申请 QQ 通知的号码，或留空。');
+   if(await storage.get('username:'+d.username))bad('账号名已使用');const id=crypto.randomUUID(),salt=random(),u={id,username:d.username,name:d.name.trim(),contact:d.contact.trim(),notifyQQ,reason:d.reason.trim(),slug:d.username,status:'pending',quota:emptyQuota(),revision:0,createdAt:new Date().toISOString(),salt,passwordHash:await passwordHash(d.password,salt)};
    await storage.transaction(async tx=>{await tx.put('user:'+id,u);await tx.put('username:'+u.username,id);await tx.put('slug:'+u.slug,id);});const token=await this.loginSession({userId:id});return json({ok:true,user:publicUser(u)},201,{'Set-Cookie':sessionCookie(token)});
   }
   if(path==='/service/api/login'){
@@ -55,7 +60,7 @@ export class Registry {
     const {physicalBytes,usage,quota,daily}=await r.json();
     tenantsBytes+=physicalBytes||0;usageById[u.id]={usage,quota,daily};
    }}
-   return json({ok:true,policy,usageById,users:[...list.values()].map(u=>({...publicUser(u),contact:u.contact,reason:u.reason,messageReadAt:u.messageReadAt||null,messageState:u.messageId?(u.messageReadAt?'read':'unread'):null})),globalUsage:await storage.get('global:requests')||{count:0},storage:{registryBytes:storage.sql?.databaseSize??null,tenantsBytes}});}
+   return json({ok:true,policy,usageById,users:[...list.values()].map(u=>({...publicUser(u),contact:u.contact,notifyQQ:u.notifyQQ||'',reason:u.reason,messageReadAt:u.messageReadAt||null,messageState:u.messageId?(u.messageReadAt?'read':'unread'):null})),globalUsage:await storage.get('global:requests')||{count:0},storage:{registryBytes:storage.sql?.databaseSize??null,tenantsBytes}});}
   const d=await readJSON(r);
   if(path.endsWith('/image-storage')){
    if(d.action==='selftest'&&!d.id)return imageMaintenance(new Request(r.url,{method:'POST',body:JSON.stringify(d)}),this.env,{storage:this.storage,id:{toString:()=> 'registry-selftest'}},async()=>null);

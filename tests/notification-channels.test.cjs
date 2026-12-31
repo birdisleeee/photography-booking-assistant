@@ -7,13 +7,13 @@ const fixtures=['paidan-booking','public-service/core'];
 const token='synthetic-notification-only',endpoint='https://notify.example.org/inbox';
 const opts={enabled:true,events:['booking','cancel','payment']};
 
-test('shared settings show the same ten guides, drag controls and confirmation form',()=>{
+test('shared settings show the same eleven guides, drag controls and confirmation form',()=>{
  const pages=fixtures.map(dir=>fs.readFileSync(path.join(__dirname,'..',dir,'admin.html'),'utf8').replaceAll('\r\n','\n'));
  for(const [from,to] of [['<style id="watch-guide-style">','</style>'],['const notifyDocs='," $('watchTest').onclick="]]){
   const parts=pages.map(s=>s.slice(s.indexOf(from),s.indexOf(to,s.indexOf(from))));
   assert.ok(parts[0].length>1000);assert.equal(parts[0],parts[1]);
  }
- for(const key of ['system','webhook','qq','wechat','wecom','feishu','telegram','email','agent','dot'])assert.match(pages[0],new RegExp('\\n '+key+':\\{\\n  name:'));
+ for(const key of ['system','qqbot','webhook','qq','wechat','wecom','feishu','telegram','email','agent','dot'])assert.match(pages[0],new RegExp('\\n '+key+':\\{\\n  name:'));
  assert.match(pages[0],/grip.setPointerCapture/);
  assert.match(pages[0],/navigator.clipboard.writeText\(guide.copy\)/);
 });

@@ -309,7 +309,7 @@ export class TransactionalStore {
  constructor(ctx,env,handler){this.ctx=ctx;this.env=env;this.handler=handler;this.queue=Promise.resolve();}
  fetch(request){const task=this.queue.then(()=>this.run(request));this.queue=task.catch(()=>{});return task;}
  // Network delivery must not hold up booking requests. Queue updates use storage transactions.
- alarm(){return watchAlarm(this.ctx.storage);}
+ alarm(){return watchAlarm(this.ctx.storage,this.env);}
  async run(request){
   const storage=this.ctx.storage,staged=new Map(),readCache=new Map();
   const watchResponse=await watchRoute(request,this.env,storage);if(watchResponse)return watchResponse;

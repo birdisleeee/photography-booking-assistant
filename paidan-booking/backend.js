@@ -2,6 +2,7 @@ import { imageDigest, readStored, prepareImages, commitImages, cleanImages, imag
 // Request handlers shared by the production entrypoint and integration tests.
 export {pushAsset} from './browser-push.js';
 import { watchRoute, watchStage, watchCommit, watchAlarm } from './watch-runtime.js';
+export {qqEntry,qqHub} from './qq-bot.js';
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
 const read=async(env,key,fallback=null)=>{const v=await env.PAIDAN_KV.get(key);return v===null?fallback:JSON.parse(v);};
 const write=(env,key,value)=>env.PAIDAN_KV.put(key,JSON.stringify(value));
@@ -295,7 +296,7 @@ export class TransactionalStore {
  constructor(ctx,env,handler){this.ctx=ctx;this.env=env;this.handler=handler;this.queue=Promise.resolve();}
  fetch(request){const task=this.queue.then(()=>this.run(request));this.queue=task.catch(()=>{});return task;}
  // Network delivery must not hold up booking requests. Queue updates use storage transactions.
- alarm(){return watchAlarm(this.ctx.storage);}
+ alarm(){return watchAlarm(this.ctx.storage,this.env);}
  async run(request){
   const storage=this.ctx.storage,staged=new Map(),readCache=new Map();
   const watchResponse=await watchRoute(request,this.env,storage);if(watchResponse)return watchResponse;

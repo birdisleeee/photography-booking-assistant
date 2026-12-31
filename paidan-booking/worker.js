@@ -2,7 +2,7 @@
 import INDEX_HTML from "./index.html";
 import ADMIN_HTML from "./admin.html";
 
-import { pushAsset, extendedRoutes, TransactionalStore, slotsForDay, priceBooking } from "./backend.js";
+import { qqEntry, qqHub, pushAsset, extendedRoutes, TransactionalStore, slotsForDay, priceBooking } from "./backend.js";
 import { privateGuard, privateAuthorize, privateHarden, privateError } from "./private-security.js";
 import { customerAuthorize, customerBusiness } from "./customer-accounts.js";
 const KV_EVENTS = "events";
@@ -446,6 +446,10 @@ const handler = {
 };
 
 export class BookingStore extends TransactionalStore {
+ fetch(request){
+  if(request.url==='https://booking.internal/qq-hub')return qqHub(request,this.env,this.ctx.storage);
+  return super.fetch(request);
+ }
  constructor(ctx,env){super(ctx,env,handler);}
  async run(request){
   try{
@@ -460,6 +464,7 @@ export default {
  async fetch(request,env){
   try{
    if(!env.ADMIN_KEY)return privateHarden(json({ok:false,error:'Service not configured'},503));
+   const qq=await qqEntry(request,env);if(qq)return privateHarden(qq);
    const guarded=await privateGuard(request,env);
    if(guarded instanceof Response)return privateHarden(guarded);
    const asset=pushAsset(guarded);if(asset)return privateHarden(asset);

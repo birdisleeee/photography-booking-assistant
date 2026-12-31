@@ -20,6 +20,7 @@
 | 渠道 | 填写内容 |
 | --- | --- |
 | 系统通知 | 使用支持 Web Push 的浏览器，通过 HTTPS 打开后台并授权本机。iPhone 和 iPad 先添加到主屏幕。 |
+| 排单助手 QQ | 站点启用专用机器人后，在 QQ 私聊绑定，每个摄影师单独确认 |
 | 我的 AI 助手 | 公网 HTTPS 通知接收地址和专用令牌 |
 | ChatGPT Dot | 自有接收服务的 HTTPS /inbox 地址和专用令牌，Dot 订阅生效后使用 |
 | 通用 Webhook | 接收 JSON 的公网 HTTPS 地址；接收端需要时填写 Bearer Token |
@@ -43,7 +44,28 @@
 
 独立部署无需安装推送依赖。仓库内的 web-push-lib.js 使用 esbuild 0.25.5 打包 @block65/webcrypto-web-push 2.0.0 和 uint8array-extras 1.6.0，保留 MIT 许可。重建时以一行 `export {buildPushPayload} from '@block65/webcrypto-web-push';` 为入口，使用 `--bundle --format=esm --target=es2022`，保留许可并核对两个版本的产物。
 
-### QQ 和个人微信
+### 排单助手 QQ
+
+**摄影师操作**
+
+1. 在「设置 → 脚本值守」选择「排单助手 QQ」，点击「生成绑定码」。若站点采用体验名单，请先让运营者添加接收提醒的 QQ。注册表中的选填号码只供审核使用。
+2. 用 QQ 扫码或点「打开 QQ」添加机器人。已添加的用户可直接打开私聊，发送后台生成的完整指令。机器人只处理私聊中的绑定指令。
+3. 在同一后台填回机器人私聊回复的 6 位确认码。两步须在 5 分钟内完成。重新生成后，旧码立即失效。请勿转发绑定指令或确认码。
+4. 选择提醒事项，点「预览并确认」保存。用「测试已保存渠道」检查自己的 QQ 私聊。未收到确认码时，检查体验名单、好友关系和消息接收权限，再重新生成。接口受理与手机实际收到提醒应分别核对。
+
+一个排单账号对应一个 QQ 私聊，同一机器人下一个 QQ 只能绑定一个排单账号。换绑、关闭值守或切换渠道保存后，旧队列会清空。提醒只发事项、日期和时段，不附带姓名、订单编号、备注、图片或付款信息。请到后台核对付款。已交给 QQ 的消息可能仍在传送。
+
+**部署者设置**
+
+- 在 [QQ 开放平台](https://q.qq.com/qqbot/dashboard/) 单独创建机器人，使用该应用自己的 AppID 和 AppSecret。保留其他机器人的凭证、事件订阅与地址。
+- 在承接回调的 Worker 配置秘密变量 `QQ_BOT_ID` 和 `QQ_BOT_SECRET`，无需向摄影师分发。只运行自部署版或只运行托管版时，在对应项目目录分别使用 `npx wrangler@4 secret put QQ_BOT_ID` 和 `npx wrangler@4 secret put QQ_BOT_SECRET`。不要把值写进源文件、命令行参数或日志。
+- 将回调配置到该站域名下的 `/qq/callback`，启用 Webhook 单聊消息、删除好友以及拒收和恢复接收消息事件。按平台要求开通单聊发送权限、体验名单和网络访问权限。先检查签名验证，再用测试账号核对被动回复和主动提醒。
+- 同一运营者的自用站和托管站如需共用一个机器人，仅托管站配置机器人凭证和回调。双方配置相同的独立随机密钥 `QQ_RELAY_KEY`（建议用 32 字节安全随机数转十六进制）。仅自用站将 `QQ_RELAY_URL` 指向受信托管站的 HTTPS 地址，路径为 `/qq/relay`。此通道固定对应一个自用站，不能用于多个独立站点。其他自部署者应创建自己的机器人。
+- 每个 AppID 有独立的收件人表，保存于专用的 Durable Object 实例中。绑定码和确认码只保存摘要，过期后不能使用。二维码由站点本地生成，使用随库附带的 [qrcode-generator 2.0.4](https://github.com/kazuhikoarase/qrcode-generator)（MIT）。上线前用两个测试账号交叉验证，勿向真实摄影师发送测试消息。
+
+腾讯文档包括[鉴权](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/api-use.html)、[回调验签](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/sign.html)、[添加机器人](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_generate_url_link.post.html)和[单聊消息](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)。实际主动消息权限及限额以应用后台为准。
+
+### 第三方 QQ 和个人微信
 
 这两个选项依赖第三方 PushPlus，本项目只做过模拟测试，未实测送达。发送需要[实名认证](https://www.pushplus.plus/doc/function/verify.html)，可能收费。请先了解[额度规则](https://www.pushplus.plus/doc/guide/use.html)及隐私条款，自行决定是否使用。普通实名 QQ 账号可能只能看到标题摘要。
 

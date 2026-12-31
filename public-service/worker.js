@@ -1,3 +1,4 @@
+import {qqEntry,qqReady} from './core/qq-bot.js';
 import {pushAsset} from './core/browser-push.js';
 import APP_HTML from './app.html';
 import INDEX_HTML from './core/index.html';
@@ -26,13 +27,14 @@ export default {
    if(!env.INTERNAL_KEY||!env.OWNER_KEY)return harden(json({ok:false,error:'公共服务尚未配置'},503));checkOrigin(request);
    const url=new URL(request.url),path=url.pathname;
    if(env.EDGE_RATE){const result=await env.EDGE_RATE.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'});if(!result.success)return harden(json({ok:false,error:'访问过于频繁，请稍后再试'},429));}
+   const qq=await qqEntry(request,env);if(qq)return harden(qq);
    const asset=pushAsset(request,true);if(asset)return harden(asset);
    const entry=classifyEntry(request);
    await limitEntry(env,request.headers.get('CF-Connecting-IP')||'unknown',entry.group);
    if(path==='/health')return harden(json({ok:true,service:'photo-booking-public',version:'1.0.0'}));
    if(path==='/favicon.ico')return new Response(null,{status:204});
    if(path==='/download/app.apk'&&request.method==='GET'){const bytes=await env.PUBLIC_META.get('android:apk',{type:'arrayBuffer'});return bytes?new Response(bytes,{headers:{'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename=photo-booking-public.apk','Cache-Control':'public, max-age=3600'}}):json({ok:false,error:'安装包尚未发布'},404);}
-   if(request.method==='GET'&&['/','/app','/owner'].includes(path))return harden(html(APP_HTML));
+   if(request.method==='GET'&&['/','/app','/owner'].includes(path))return harden(html(APP_HTML.replace('/*qq-notify*/false',String(qqReady(env)))));
    const registry=env.REGISTRY.get(env.REGISTRY.idFromName('registry-v1'));
    const headers=new Headers(request.headers);headers.delete('X-Admin-Key');headers.delete('X-Service-Key');headers.delete('X-Ip-Hash');headers.set('X-Service-Key',env.INTERNAL_KEY);headers.set('X-Ip-Hash',await digest(env.INTERNAL_KEY+':'+(request.headers.get('CF-Connecting-IP')||'local')));
    const proxy=async(path,body)=>registry.fetch(new Request(url.origin+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:body}));

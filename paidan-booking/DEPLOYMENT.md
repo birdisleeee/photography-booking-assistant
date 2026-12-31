@@ -84,6 +84,8 @@ npx wrangler@4 secret put ADMIN_LOGIN_PASSWORD
 
 在各命令提示输入值时分别粘贴密钥，不要把实际密钥写进命令、`wrangler.jsonc` 或 GitHub。等待上传成功，再打开网页。这条命令会更新线上秘密配置；详见 [官方 Secrets 说明](https://developers.cloudflare.com/workers/configuration/secrets/)。
 
+可选的 [排单助手 QQ](./WATCHER.md#排单助手-qq) 需要另建专用机器人并配置消息回调。留空时不显示此渠道，其他功能可照常使用。
+
 两种链接用途不同：
 
 | 链接 | 给谁使用 |

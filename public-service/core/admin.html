@@ -805,6 +805,19 @@ select:not([multiple],[size],[name=timeSlot]):focus-visible {
 #watchChannel,#batchPaymentStatus,#paymentStatus { width:100%; }
 </style>
 <style id="watch-guide-style">
+#qqBox{padding:16px;background:#f7f4fb;border:1px solid #d9cfe6;border-radius:15px;color:#42384f;font-size:14px;line-height:1.65;margin:6px 0 16px}
+#qqBox p{font-size:13px;color:#71657e;margin:4px 0 10px}
+#qqBox button{padding:8px 14px;border:1px solid #c9bada;background:white;color:#5c4873;border-radius:11px;font:inherit;font-weight:500;cursor:pointer}
+#qqBox button:enabled:hover{background:#efe9f8}
+#qqBox button:disabled{opacity:.6}
+#qqBox #qqInvite{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#qqInvite>div{flex:1;min-width:min(170px,100%)}
+#qqInvite a{display:block;background:white;border:1px solid #e0d7eb;color:#644f79;border-radius:12px;padding:6px;text-align:center;font-size:12px;text-decoration:none}
+#qqInvite img{width:116px;max-width:100%;display:block;margin:auto;image-rendering:pixelated}
+#qqCmd{display:block;font-weight:650;font-size:18px;letter-spacing:1px;user-select:all;color:#30263c;margin-bottom:8px}
+#qqBox #qqNew{background:transparent;border:0;padding-left:8px;font-size:13px}
+#qqBox #qqProof{background:white;letter-spacing:2px}
+#qqBox #qqProof::placeholder{letter-spacing:0}
 #systemBox{display:flex;align-items:flex-start;gap:11px;background:#f6f3fa;border:1px solid #ddd4e9;padding:16px;border-radius:15px;margin:6px 0 14px;color:#41384f}
 #systemBox>svg{flex:none;width:21px;height:21px;color:#785c92;margin-top:2px}
 #systemBox strong{font-size:15px;line-height:1.6}
@@ -2602,6 +2615,13 @@ const watchGuides={
    ['授权本机','点击「允许系统通知」并在系统提示中选择允许。每个账号同时使用一台设备。换机时选「改用本机」，确认保存后原设备停止接收。']],
   links:[['iPhone 添加到主屏幕','https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios']]
  },
+ qqbot:{
+  name:'排单助手 QQ',need:'用自己的 QQ 私聊摄影排单助手。每个 QQ 只能绑定一个摄影师账号，提醒只含事项和时段。',
+  steps:[['添加机器人','如果站点使用体验名单，请先联系管理员开通。生成绑定码后，用 QQ 扫码或打开链接添加机器人。'],
+   ['发送绑定码','把完整的「绑定 8 位数字」发到机器人私聊。绑定码 5 分钟内有效，重新生成会让旧码失效。请勿发到群聊或转发给他人。'],
+   ['核对接收窗口','在本页输入机器人私聊回复的 6 位确认码。换绑成功后，之前的 QQ 会停止接收。关闭值守或切换渠道并保存会解除绑定。']],
+  links:[]
+ },
  webhook:{
   name:'通用 Webhook',need:'需要一个能接收通知的公网 HTTPS 地址。接收服务启用了身份验证时，还要准备 Bearer Token。',
   steps:[['获取接收地址','在自动化平台新建工作流，选择 Webhook 触发器，设置为 POST，启用后复制正式地址。自己有服务器也可以按下方示例搭建。'],
@@ -2724,6 +2744,8 @@ async function openAppSettings(){
   const data=await watchApi('watch-settings'),original=data.config;
   let draft={...original,events:[...original.events],endpoint:'',token:'',clearSecrets:false};
 const names=Object.fromEntries(Object.entries(watchGuides).map(([key,guide])=>[key,guide.name]));
+  if(!data.qqAvailable&&original.channel!=='qqbot')delete names.qqbot;
+  let invitation;
   const push=c=>c==='qq'||c==='wechat',assistant=c=>c==='agent'||c==='dot';
   const sharedNotice=c=>push(c)?'第三方 PushPlus 会收到提醒类型和时段。需实名认证，可能收费，我们尚未实测送达。':assistant(c)?'接收端将收到提醒类型和时段，请只使用自己信任的服务。':'';
   function field(id,label,hint='',type='password'){
@@ -2820,7 +2842,43 @@ const names=Object.fromEntries(Object.entries(watchGuides).map(([key,guide])=>[k
    }
    await openAppSettings();
   }
+  function setupQQ(){
+   const box=$('qqBox');
+   const bound=original.channel==='qqbot'&&original.qqBound;
+   if(!data.qqAvailable){box.textContent='本站暂未开通 QQ 机器人。可关闭值守或选择其他渠道。';return;}
+   if(!invitation){
+    box.innerHTML='<strong>'+(bound?'已绑定 QQ 私聊':'用 QQ 接收排单提醒')+'</strong><p>'+(bound?'关闭值守或切换渠道并保存，将解除绑定。':'只发送提醒类型和拍摄时段。若无法添加机器人，请先联系管理员开通体验权限。')+'</p><button type="button" id="qqIssue">'+(bound?'更换绑定的 QQ':'生成绑定码')+'</button>';
+   }else{
+    box.innerHTML='<div id="qqInvite"><div><p>私聊摄影排单助手，发送以下指令</p><span id="qqCmd"></span><button type="button" id="qqCopy">复制指令</button><button type="button" id="qqNew">重新生成</button></div></div><p id="qqExpiry"></p><label class="settings-label" for="qqProof">QQ 私聊确认码</label><input id="qqProof" type="text" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="填写机器人回复的 6 位数字">';
+    const {code,link,qr,expires}=invitation;
+    if(link&&qr){
+     const a=document.createElement('a'),img=document.createElement('img');
+     a.href=link;a.rel='noopener noreferrer';a.target='_blank';img.alt='用 QQ 扫码添加摄影排单助手';img.src=qr;
+     a.append(img,'打开 QQ ↗');$('qqInvite').prepend(a);
+    }
+    $('qqCmd').textContent='绑定 '+code;
+    $('qqExpiry').textContent=(link?'':'如未添加，请联系管理员获取机器人二维码。')+'请在 '+new Date(expires).toLocaleTimeString('zh-CN',{hour12:false})+' 前完成确认，请勿转发。';
+    $('qqCopy').onclick=async function(){
+     try{await navigator.clipboard.writeText('绑定 '+code);this.textContent='已复制';setTimeout(()=>this.textContent='复制指令',1800);}
+     catch{this.textContent='请手动复制';}
+    };
+    $('qqProof').value=draft.qqProof||'';
+    $('qqProof').oninput=e=>draft.qqProof=e.target.value=e.target.value.replace(/\D/g,'');
+   }
+   const button=box.querySelector('#qqIssue,#qqNew');
+   button.onclick=async()=>{
+    button.disabled=true;feedback('');
+    try{
+     const result=await watchApi('watch-settings',{revision:original.revision,operation:'qq-code'});
+     if(!button.isConnected)return;
+     invitation=result;draft.qqTicket=result.ticket;draft.qqProof='';setupQQ();
+     box.scrollIntoView({block:'nearest'});
+    }catch(e){if(button.isConnected)feedback(e.message);}
+    finally{button.disabled=false;}
+   };
+  }
   function fields(c,same){
+   if(c==='qqbot')return '<div id="qqBox" aria-live="polite"></div>';
    if(c==='system')return '<div id="systemBox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10a7 7 0 1 1 14 0c0 4 2 5 2 7H3c0-2 2-3 2-7m5 10a2.5 2.5 0 0 0 4 0"/></svg><div><div role="status"><strong id="systemTitle">正在检查设备</strong><p id="systemNote"></p></div><button id="bindSystem" type="button" hidden></button></div></div>';
    const saved='已保存，留空保留',tokenHint=hint=>same&&original.hasToken?saved:hint;
    if(c==='email')return '<label class="settings-label" for="watchProvider">发信服务</label><input id="watchProvider" value="Resend" readonly>'+
@@ -2841,6 +2899,7 @@ const names=Object.fromEntries(Object.entries(watchGuides).map(([key,guide])=>[k
    const c=draft.channel,same=c===original.channel&&!draft.clearSecrets;
    const token=draft.token.trim()||same&&original.hasToken&&!draft.endpoint.trim();
    if(!c||!draft.events.length)return true;
+   if(c==='qqbot')return !data.qqAvailable||(draft.qqTicket?!/^\d{6}$/.test(draft.qqProof):!original.qqBound);
    if(c==='system')return !draft.subscription&&!original.device;
    if(push(c))return !token;
    if(c==='email')return !token||!draft.emailFrom||!draft.emailTo;
@@ -2860,11 +2919,13 @@ const names=Object.fromEntries(Object.entries(watchGuides).map(([key,guide])=>[k
      (sharedNotice(c)?'<p class="settings-hint">'+sharedNotice(c)+'</p>':'')+
      (existing&&(original.hasEndpoint||original.hasToken)?'<label class="settings-clear"><input type="checkbox" id="watchClear" '+(draft.clearSecrets?'checked':'')+'>清除原有地址及凭据，使用本次填写内容</label>':'');
     for(const [id,k] of [['watchToken','token'],['watchEndpoint','endpoint'],['watchChat','chatId'],['watchEmailFrom','emailFrom'],['watchEmailTo','emailTo']])if($(id)){$(id).value=draft[k]||'';$(id).oninput=e=>draft[k]=e.target.value;}
+    if(c==='qqbot')setupQQ();
     if(c==='system'&&draft.enabled)setupSystem();
     if($('watchClear'))$('watchClear').onchange=e=>{draft.clearSecrets=e.target.checked;credentials();$('watchClear').focus({preventScroll:true});};
    }
    $('watchChannel').onchange=e=>{
     const channel=e.target.value;
+    invitation=null;delete draft.qqProof;delete draft.qqTicket;
     delete draft.subscription;delete draft.applicationKey;
     Object.assign(draft,{channel,clearSecrets:false,endpoint:'',token:'',chatId:'',emailFrom:'',emailTo:''});
     if(channel===original.channel)for(const key of ['chatId','emailFrom','emailTo'])draft[key]=original[key]||'';
@@ -2873,6 +2934,7 @@ const names=Object.fromEntries(Object.entries(watchGuides).map(([key,guide])=>[k
    document.querySelectorAll('[name="watchEvent"]').forEach(input=>input.onchange=()=>draft.events=[...document.querySelectorAll('[name="watchEvent"]:checked')].map(n=>n.value));
    $('watchSave').onclick=()=>{
     if(draft.enabled&&draft.channel==='system'&&!draft.subscription&&!original.device){feedback('请先允许系统通知，完成本机授权。');return;}
+    if(draft.enabled&&draft.channel==='qqbot'&&incomplete()&&draft.events.length){feedback('请生成绑定码并填写 QQ 私聊收到的 6 位确认码。');return;}
     if(draft.enabled&&incomplete()){feedback('请选择渠道、填写通知信息，并至少选择一项提醒。');return;}
     if(draft.enabled&&assistant(draft.channel)&&draft.token.trim()&&!/^[\x21-\x7e]{16,512}$/.test(draft.token.trim())){feedback('专用令牌应为 16 至 512 位，不含空格。');return;}
     if(draft.enabled&&draft.channel==='dot'&&draft.endpoint.trim()&&!draft.endpoint.trim().match(/\/inbox(?:\?|$)/)){feedback('请填写以 /inbox 结尾的 Dot 接收地址。');return;}
@@ -2880,6 +2942,8 @@ const names=Object.fromEntries(Object.entries(watchGuides).map(([key,guide])=>[k
     let deviceNote='';
     if(draft.enabled&&draft.channel==='system')deviceNote=draft.subscription?(original.device&&!here?'将改用本机接收，原设备将停止接收。':'本机将接收系统通知，锁屏可能显示提醒类型及拍摄时段。'):'继续使用已绑定的设备。';
     else if(original.device)deviceNote='将解除原设备的系统通知绑定。';
+    if(draft.enabled&&draft.channel==='qqbot')deviceNote+='\n'+(draft.qqTicket?'保存后将向回复确认码的 QQ 私聊发送提醒。':'继续向已绑定的 QQ 私聊发送提醒。');
+    else if(original.qqBound)deviceNote+='\n保存后会解除原 QQ 绑定。';
     confirmView('确认值守设置','值守：'+(draft.enabled?'开启':'关闭')+'\n通知渠道：'+(names[draft.channel]||'未选择')+(deviceNote?'\n'+deviceNote:'')+(draft.enabled&&sharedNotice(draft.channel)?'\n'+sharedNotice(draft.channel):'')+(draft.channel==='email'?'\n发信服务：Resend\n发件邮箱：'+draft.emailFrom+'\n收件邮箱：'+draft.emailTo:'')+'\n提醒：'+draft.events.map(v=>({booking:'新预约',cancel:'取消预约',payment:'客人付款通知'}[v])).join('、')+'\n保存后，尚未发送的旧通知会清空。',saveSettings);
    };
    $('watchTest').onclick=()=>confirmView('发送测试通知','将向已保存的「'+names[original.channel]+'」渠道发送一条测试消息，不包含客人信息。'+(original.channel==='system'?'\n请在已保存的接收设备上检查通知。':'')+(original.channel==='email'?'\n收件邮箱：'+original.emailTo:''),async()=>{await watchApi('watch-test',{revision:original.revision});renderForm();feedback(original.channel==='system'?'浏览器推送服务已受理，请在已绑定设备的通知中心确认。':original.channel==='email'?'邮件服务已接受测试邮件，请检查收件箱或垃圾邮件；这不代表已确认送达。':'接收服务已受理测试，请到对应渠道确认是否收到。',true);});
