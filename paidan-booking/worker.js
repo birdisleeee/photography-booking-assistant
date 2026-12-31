@@ -2,7 +2,7 @@
 import INDEX_HTML from "./index.html";
 import ADMIN_HTML from "./admin.html";
 
-import { extendedRoutes, TransactionalStore, slotsForDay, priceBooking } from "./backend.js";
+import { pushAsset, extendedRoutes, TransactionalStore, slotsForDay, priceBooking } from "./backend.js";
 import { privateGuard, privateAuthorize, privateHarden, privateError } from "./private-security.js";
 import { customerAuthorize, customerBusiness } from "./customer-accounts.js";
 const KV_EVENTS = "events";
@@ -462,6 +462,7 @@ export default {
    if(!env.ADMIN_KEY)return privateHarden(json({ok:false,error:'Service not configured'},503));
    const guarded=await privateGuard(request,env);
    if(guarded instanceof Response)return privateHarden(guarded);
+   const asset=pushAsset(guarded);if(asset)return privateHarden(asset);
    const path=new URL(guarded.url).pathname;
    const response=(path==='/'||path==='/index.html')?await handler.fetch(guarded,env):await env.BOOKING_STORE.get(env.BOOKING_STORE.idFromName('booking-v1')).fetch(guarded);
    return privateHarden(response);

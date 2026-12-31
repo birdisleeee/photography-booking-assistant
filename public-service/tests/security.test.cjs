@@ -76,5 +76,5 @@ test('tenant isolation, private lookup, upload validation, and payment declarati
  assert.equal((await call(prefix+'/admin/api/watch-settings',{cookie,data:{...watch,endpoint:'https://notify.example.org/test-only'}})).status,200,'Generic HTTPS webhook remains available by user decision');
  const originalFetch=global.fetch;let outgoing;
  try{global.fetch=async(url,options)=>{outgoing={url,options};return new Response('{}',{status:200});};assert.equal((await call(prefix+'/admin/api/watch-test',{cookie,data:{revision:1}})).status,200);}finally{global.fetch=originalFetch;}
- assert.equal(outgoing.options.redirect,'error');assert.equal(outgoing.options.headers.Authorization,'Bearer user-supplied-notification-token');assert(!JSON.stringify(outgoing).includes(env.INTERNAL_KEY));assert(!JSON.stringify(outgoing).includes(env.OWNER_KEY));
+ assert.equal(outgoing.options.redirect,'manual');assert.equal(outgoing.options.headers.Authorization,'Bearer user-supplied-notification-token');assert(!JSON.stringify(outgoing).includes(env.INTERNAL_KEY));assert(!JSON.stringify(outgoing).includes(env.OWNER_KEY));
 });

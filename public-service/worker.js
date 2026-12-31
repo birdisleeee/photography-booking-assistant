@@ -1,3 +1,4 @@
+import {pushAsset} from './core/browser-push.js';
 import APP_HTML from './app.html';
 import INDEX_HTML from './core/index.html';
 import ADMIN_HTML from './core/admin.html';
@@ -25,6 +26,7 @@ export default {
    if(!env.INTERNAL_KEY||!env.OWNER_KEY)return harden(json({ok:false,error:'公共服务尚未配置'},503));checkOrigin(request);
    const url=new URL(request.url),path=url.pathname;
    if(env.EDGE_RATE){const result=await env.EDGE_RATE.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'});if(!result.success)return harden(json({ok:false,error:'访问过于频繁，请稍后再试'},429));}
+   const asset=pushAsset(request,true);if(asset)return harden(asset);
    const entry=classifyEntry(request);
    await limitEntry(env,request.headers.get('CF-Connecting-IP')||'unknown',entry.group);
    if(path==='/health')return harden(json({ok:true,service:'photo-booking-public',version:'1.0.0'}));

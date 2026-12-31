@@ -44,7 +44,7 @@
 
 如需留存排单，用浏览器打开后台，进入侧栏的「账户与额度」，点击「导出数据」。选好场次，下载 CSV 用 Excel 或 WPS 查看，或下载 JSON 保留场次和时段信息。图片原件需要另行保存。收到创作者留言时，点「知道了」会向运营者确认已读。
 
-目前小规模开放，是否批准和具体额度以运营者审核为准。公共服务需要联网，没有离线提交、自动核款或 Android 系统推送功能；可在「设置 → 脚本值守」选择 QQ 机器人、个人微信、我的 AI 助手、ChatGPT Dot、通用 Webhook、企业微信、飞书、Telegram 或邮件。点击渠道下方的接入说明查看配置和测试方式，详见[值守指南](../paidan-booking/WATCHER.md)。公共账号自己的通知配置不使用作者的通知账号。
+目前小规模开放，是否批准和具体额度以运营者审核为准。公共服务需要联网，没有离线提交、自动核款或 APK 原生推送功能。在浏览器打开后台，可在「设置 → 脚本值守」选择系统通知、我的 AI 助手、ChatGPT Dot、通用 Webhook、企业微信、飞书、Telegram 或邮件。系统通知支持每个账号绑定一台设备。QQ 和个人微信为额外的第三方 PushPlus 选项，需实名，可能收费，项目未实测送达。点击渠道下方的接入说明查看配置和测试方式，详见[值守指南](../paidan-booking/WATCHER.md)。公共账号自己的通知配置不使用作者的通知账号。
 
 场次包含归档；预约记录包含取消；通知每次发送尝试都计数，包括测试和失败重试。每日请求在 UTC 午夜重置（北京时间 08:00），这是已批准的每日上限，不会自动增加总额度。后台仅在前台每 2 分钟刷新；提交时始终由服务端检查实际占用。
 
@@ -99,7 +99,7 @@ New accounts are pending with zero quotas. Operators manually approve accounts a
 
 Optional private R2 buckets store reference images and payment evidence while accounts, orders, and slot locks stay in DO. Images still count toward the operator-approved storage quota, checked before upload. `physicalBytes` only reports DO storage; review R2 usage separately. See [image storage setup and migration](../IMAGE_STORAGE.md).
 
-Internet access is required. The APK does not provide offline submission or native push notifications; configured server-side notification channels remain responsible for alerts. The UI and detailed operating guide above are in Chinese. Self-hosters can continue using the independent [`paidan-booking`](../paidan-booking) version with their own resources.
+Internet access is required. Supported web browsers can receive system notifications via Web Push on one device per account. The APK does not provide offline submission or native push notifications; configured server-side notification channels remain responsible for alerts. The UI and detailed operating guide above are in Chinese. Self-hosters can continue using the independent [`paidan-booking`](../paidan-booking) version with their own resources.
 
 MIT License
 

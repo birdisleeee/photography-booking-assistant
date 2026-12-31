@@ -57,7 +57,7 @@
 - 统一显示“有效预约 / 已支付 / 未支付”。点击进入对应列表，按关键词搜索，已支付包含免单。
 - 正常单价、免单、优惠价三选一；优惠需填写原因，可上传图片凭证。支持已付定金、未付款和已付款标注。
 - 在「修改本届订单情况」中调整收费，已登记的收款金额会保留。
-- 「设置」中可开启消息值守：新预约、取消预约、客人付款通知自动提醒。支持 QQ 机器人、个人微信、我的 AI 助手、ChatGPT Dot、通用 Webhook、企业微信、飞书、Telegram 和邮件（通过 Resend 发信），由使用者配置自己的渠道，关闭网页也能继续运行。默认关闭，详见 [值守设置](./WATCHER.md)。
+- 「设置」中可开启消息值守：新预约、取消预约、客人付款通知自动提醒。支持 系统通知、我的 AI 助手、ChatGPT Dot、通用 Webhook、企业微信、飞书、Telegram、第三方 QQ 和个人微信 和邮件（通过 Resend 发信），由使用者配置自己的渠道，关闭网页也能继续运行。默认关闭，详见 [值守设置](./WATCHER.md)。
 - 记录编辑、收款、归档、新开一届都在确认后保存。
 - 归档停止接收新预约，仍可修改备注、单价和收款。历史表格记录使用相同的统计与列表。
 
@@ -77,7 +77,7 @@
 
 在「设置 → 脚本值守」中选择通知渠道，填写自己的接收配置并确认保存。新预约、取消预约、客人付款通知会由服务端自动发送，关闭管理网页后仍会继续运行。发送失败会有限重试，也可以通过「测试通知」检查配置。
 
-可选渠道包括 **QQ 机器人、个人微信、我的 AI 助手、ChatGPT Dot、通用 Webhook、企业微信、飞书、Telegram、邮件**，当前每个实例使用一个渠道。邮件通过 Resend 发信，需要 API Key、已验证域名下的发件地址和收件邮箱；QQ、163、Gmail 等邮箱可作为收件地址，不使用邮箱登录密码或 SMTP 授权码发信。
+可选渠道包括 **系统通知、我的 AI 助手、ChatGPT Dot、通用 Webhook、企业微信、飞书、Telegram、第三方 QQ 和个人微信、邮件**，当前每个实例使用一个渠道。系统通知由浏览器接收，每个账号可绑定一台设备。QQ 和个人微信使用第三方 PushPlus，需实名，可能收费，项目未实测送达。邮件通过 Resend 发信，需要 API Key、已验证域名下的发件地址和收件邮箱；QQ、163、Gmail 等邮箱可作为收件地址，不使用邮箱登录密码或 SMTP 授权码发信。
 
 值守默认关闭，不附带任何人的接收地址或密钥。现有测试覆盖模拟发送、失败重试及电脑/手机操作；实际收信需配置自己的渠道后验证。测试邮件提示“服务已接受”不代表已经送达，请检查收件箱、垃圾邮件或发信服务记录。
 
@@ -129,6 +129,7 @@ node tests/customer.test.cjs
 | customer-accounts.js | 客人账号、本人预约及账号预填 |
 | private-security.js | 管理会话、入口防刷、来源与请求体校验 |
 | backend.js | 发布、编辑、收款和并发保存逻辑 |
+| browser-push.js, web-push-lib.js | 系统通知、浏览器注册和加密推送 |
 | watch-runtime.js | 后台通知队列、重试、可选通知渠道及设置接口 |
 | wrangler.jsonc | 可选部署示例配置 |
 
@@ -198,7 +199,7 @@ Clients can upload reference images, and photographers can attach discount evide
 
 Choose a channel in the admin settings, enter your own configuration, and confirm. The server sends notifications for new bookings, cancellations, and client-reported payments even after you close the dashboard. Failed deliveries have bounded retries, and a test notification helps check the saved configuration.
 
-Available channels include **QQ Bot and personal WeChat via PushPlus, AI assistants, ChatGPT Dot, generic Webhook, WeCom, Feishu, Telegram, and email**. Dot requires a [private relay](./dot/README.md) and an active MCP subscription. Each instance currently uses one channel. Email uses Resend and requires an API key, a sender address on a verified domain, and a recipient address. QQ Mail, 163, Gmail, and other mailboxes can receive messages; mailbox passwords and SMTP authorization codes are not used to send them.
+Available channels include **system notifications (Web Push), AI assistants, ChatGPT Dot, generic Webhook, WeCom, Feishu, Telegram, email, and optional QQ and personal WeChat via third-party PushPlus**. Dot requires a [private relay](./dot/README.md) and an active MCP subscription. Each instance currently uses one channel. Web Push supports one receiving device per account. PushPlus requires identity verification, may charge fees and has not been tested for live delivery. Email uses Resend and requires an API key, a sender address on a verified domain, and a recipient address. QQ Mail, 163, Gmail, and other mailboxes can receive messages; mailbox passwords and SMTP authorization codes are not used to send them.
 
 Notifications are off by default, with no preset destination or credentials. Tests cover simulated delivery, retries, and desktop/mobile interactions; actual receipt must be verified using your own channel. “Accepted by the email service” does not mean delivered to the inbox. Check the inbox, spam folder, or sending service's records.
 
@@ -241,6 +242,7 @@ With Node.js 20 or newer, run `node tests/fresh-install.test.cjs` and `node test
 | customer-accounts.js | Client accounts, owned bookings, and profile prefill |
 | private-security.js | Admin sessions, rate limits, request-origin and body validation |
 | backend.js | Event publication, editing, payment records, and concurrent persistence |
+| browser-push.js, web-push-lib.js | Browser subscription and encrypted Web Push |
 | watch-runtime.js | Notification queue, retries, delivery channels, and settings APIs |
 | wrangler.jsonc | Example deployment configuration |
 

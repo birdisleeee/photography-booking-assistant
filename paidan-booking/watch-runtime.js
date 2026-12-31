@@ -1,3 +1,4 @@
+import {preparePush,bindPush,sendPush} from './browser-push.js';
 // Background notifications. No destination or credentials are bundled.
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
 const WATCH_CONFIG='watch:config', WATCH_QUEUE='watch:q:', WATCH_STATUS='watch:status';
@@ -7,10 +8,12 @@ const viaPushPlus=channel=>channel==='qq'||channel==='wechat';
 const viaAssistant=channel=>channel==='agent'||channel==='dot';
 function watchValidate(c){
  if(typeof c.enabled!=='boolean'||!Array.isArray(c.events)||c.events.some(v=>!['booking','cancel','payment'].includes(v)))throw Error('值守设置无效');
- if(!['','webhook','wecom','feishu','telegram','email','qq','wechat','agent','dot'].includes(c.channel))throw Error('请选择通知渠道');
+ if(!['','system','webhook','wecom','feishu','telegram','email','qq','wechat','agent','dot'].includes(c.channel))throw Error('请选择通知渠道');
  if(c.enabled&&(!c.channel||!c.events.length))throw Error('请选择通知渠道和提醒事项');
  for(const k of ['endpoint','token','chatId'])if(typeof c[k]!=='string'||c[k].length>2048)throw Error('通知配置过长');
- if(viaPushPlus(c.channel)){
+ if(c.channel==='system'){
+  if(c.enabled&&!c.browser)throw Error('请先在接收通知的设备上允许系统通知');
+ }else if(viaPushPlus(c.channel)){
   if((c.enabled||c.token)&&!/^[A-Za-z0-9_-]{8,256}$/.test(c.token))throw Error('请填写 PushPlus 消息 Token');
  }else if(c.channel==='email'){
   if((c.enabled||c.token)&&!/^re_[A-Za-z0-9_-]{8,200}$/.test(c.token))throw Error('请填写 Resend API Key（不是邮箱密码）');
@@ -30,8 +33,9 @@ function watchValidate(c){
   if(c.channel==='feishu'&&(host!=='open.feishu.cn'||!/^\/open-apis\/bot\/v2\/hook\/[a-zA-Z0-9-]+$/.test(u.pathname)))throw Error('请填写飞书自定义机器人 Webhook');
  }
 }
-function watchPublic(c){return {revision:c.revision,enabled:c.enabled,channel:c.channel,events:c.events,chatId:c.chatId,emailFrom:c.emailFrom||'',emailTo:c.emailTo||'',hasEndpoint:!!c.endpoint,hasToken:!!c.token};}
-async function watchDeliver(c,item){
+function watchPublic(c){return {device:c.browser?.device||'',revision:c.revision,enabled:c.enabled,channel:c.channel,events:c.events,chatId:c.chatId,emailFrom:c.emailFrom||'',emailTo:c.emailTo||'',hasEndpoint:!!c.endpoint,hasToken:!!c.token};}
+async function watchDeliver(c,item,storage){
+ if(c.channel==='system')return sendPush(storage,c.browser,item);
  const labels={booking:'新预约',cancel:'预约已取消',payment:'客人已提交付款通知（待核对）',test:'值守测试'};
  const text=['拍摄排单 · '+labels[item.type],item.eventName,item.cn?'CN：'+item.cn:'',item.date+' '+item.time,item.orderId?'订单：'+item.orderId:'','通知编号：'+item.id].filter(Boolean).join('\n');
  let url=c.endpoint,body,headers={'Content-Type':'application/json'};
@@ -54,7 +58,7 @@ async function watchDeliver(c,item){
  else if(c.channel==='wecom')body={msgtype:'text',text:{content:text}};
  else if(c.channel==='feishu')body={msg_type:'text',content:{text}};
  else {body={id:item.id,type:item.type,text,event:{name:item.eventName},order:{id:item.orderId,cn:item.cn,date:item.date,time:item.time}};if(c.token)headers.Authorization='Bearer '+c.token;}
- const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(8000)});
+ const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),redirect:'manual',signal:AbortSignal.timeout(8000)});
  if(!r.ok)throw Object.assign(Error('通知渠道返回 HTTP '+r.status),{permanent:c.channel==='dot'&&[410,413].includes(r.status)});
  if(viaPushPlus(c.channel)){
   const result=await r.json();
@@ -74,11 +78,19 @@ export async function watchRoute(request,env,storage){
  if(request.method!=='POST')return reply({ok:false,error:'method not allowed'},405);
  let d;try{d=await request.json();}catch{return reply({ok:false,error:'配置格式无效'},400);}
  if(!d||d.revision!==c.revision)return reply({ok:false,error:'设置已更新，请重新打开设置'},409);
+ if(url.pathname.endsWith('watch-settings')&&d.operation==='push-key'){
+  return reply({ok:true,applicationKey:await preparePush(storage)});
+ }
  if(url.pathname.endsWith('watch-test')){
   if(!c.enabled)return reply({ok:false,error:'请先保存并开启值守'},400);
   const s=await storage.get(WATCH_STATUS)||{};if(Date.now()-(s.lastTest||0)<30000)return reply({ok:false,error:'请稍等 30 秒再测试'},429);
   await storage.put(WATCH_STATUS,{...s,lastTest:Date.now()});
-  try{await watchDeliver(c,{id:crypto.randomUUID(),type:'test',eventName:'这是一条测试消息，收到即表示渠道可用。',date:'',time:''});return reply({ok:true});}catch{return reply({ok:false,error:c.channel==='email'?'邮件发送服务未确认接受，请检查 API Key、发件域名验证、收件地址和发送额度':viaPushPlus(c.channel)?'PushPlus 未接受测试，请检查消息 Token、渠道绑定和发送额度':c.channel==='dot'?'请检查接收地址、令牌及 Dot 订阅是否生效':'测试发送失败，请检查地址、凭据和机器人安全设置'},502);}
+  try{await watchDeliver(c,{id:crypto.randomUUID(),type:'test',eventName:'这是一条测试消息，收到即表示渠道可用。',date:'',time:''},storage);return reply({ok:true});}catch(e){
+   if(c.channel==='system'){
+    if(e.expired)await expirePush(storage,c);
+    return reply({ok:false,error:e.expired?expiredNotice:'系统推送未被受理，请检查网络或重新绑定设备。'},502);
+   }
+   return reply({ok:false,error:c.channel==='email'?'邮件发送服务未确认接受，请检查 API Key、发件域名验证、收件地址和发送额度':viaPushPlus(c.channel)?'PushPlus 未接受测试，请检查消息 Token、渠道绑定和发送额度':c.channel==='dot'?'请检查接收地址、令牌及 Dot 订阅是否生效':'测试发送失败，请检查地址、凭据和机器人安全设置'},502);}
  }
  const next={...c,enabled:d.enabled,channel:d.channel,events:d.events,chatId:d.chatId||'',revision:c.revision+1};
  for(const field of ['emailFrom','emailTo']){
@@ -94,6 +106,14 @@ export async function watchRoute(request,env,storage){
  if(next.endpoint&&next.endpoint!==c.endpoint&&c.token&&next.channel===c.channel&&!d.token&&!d.clearSecrets){
   return reply({ok:false,error:'更换接收地址时，请重新填写令牌或勾选清除原有凭据'},400);
  }
+ if(next.channel==='system'){
+  next.endpoint='';next.token='';
+  if(next.enabled&&d.subscription){
+   try{next.browser=await bindPush(d,storage,url.origin);}catch{return reply({ok:false,error:'设备订阅无效，请在支持系统通知的浏览器中重新开启。'},400);}
+  }
+  if(next.enabled&&!d.subscription&&(!c.browser||c.browser.device!==d.device))return reply({ok:false,error:'请先绑定接收通知的设备'},400);
+ }
+ if(!next.enabled||next.channel!=='system')delete next.browser;
  try{watchValidate(next);}catch(e){return reply({ok:false,error:e.message},400);}
  await storage.transaction(async tx=>{await tx.put(WATCH_CONFIG,next);const keys=[...(await tx.list({prefix:WATCH_QUEUE})).keys()];for(const key of keys)await tx.delete(key);await tx.deleteAlarm();await tx.put(WATCH_STATUS,{...await tx.get(WATCH_STATUS),lastError:'',changedAt:new Date().toISOString()});});
  return reply({ok:true,config:watchPublic(next)});
@@ -116,6 +136,21 @@ export async function watchCommit(tx,items){
  for(const item of items){if(count>=500){const s=await tx.get(WATCH_STATUS)||{};await tx.put(WATCH_STATUS,{...s,dropped:(s.dropped||0)+1,lastError:'待发送队列已满，请检查通知渠道'});continue;}await tx.put(WATCH_QUEUE+item.id,item);count++;}
  const alarm=await tx.getAlarm(),soon=Date.now()+1000;if(!alarm||alarm>soon)await tx.setAlarm(soon);
 }
+const expiredNotice='设备订阅已失效。请重新开启系统通知并保存。';
+async function expirePush(storage,c){
+ // Do not invalidate a replacement device when a previous send finishes late.
+ await storage.transaction(async tx=>{
+  const current=await tx.get(WATCH_CONFIG);
+  if(current?.channel!=='system'||current.revision!==c.revision)return;
+  const status=await tx.get(WATCH_STATUS)||{};
+  const pending=await tx.list({prefix:WATCH_QUEUE});
+  for(const key of pending.keys())await tx.delete(key);
+  await tx.deleteAlarm();
+  delete current.browser;
+  await tx.put(WATCH_CONFIG,{...current,enabled:false,revision:current.revision+1});
+  await tx.put(WATCH_STATUS,{...status,lastError:expiredNotice,lastFailure:new Date().toISOString(),failed:(status.failed||0)+pending.size});
+ });
+}
 export async function watchAlarm(storage){
  const c=await storage.get(WATCH_CONFIG)||watchDefaults();if(!c.enabled)return;
  const pending=await storage.list({prefix:WATCH_QUEUE}),now=Date.now();let sent=0;
@@ -123,7 +158,9 @@ export async function watchAlarm(storage){
   if(item.revision!==c.revision)continue;
   if(item.due>now||sent>=5)continue;sent++;
   const latest=await storage.get(WATCH_CONFIG);if(!latest?.enabled||latest.revision!==item.revision)break;
-  let success=false;try{await watchDeliver(c,item);success=true;}catch(e){if(e.permanent)item.attempt=4;}
+  let success=false;try{await watchDeliver(c,item,storage);success=true;}catch(e){
+   if(e.expired){await expirePush(storage,c);return;}
+   if(e.permanent)item.attempt=4;}
   await storage.transaction(async tx=>{
    const current=await tx.get(WATCH_CONFIG);if(!current?.enabled||current.revision!==item.revision||!await tx.get(key))return;
    const s=await tx.get(WATCH_STATUS)||{};

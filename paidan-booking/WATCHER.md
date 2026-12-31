@@ -19,8 +19,7 @@
 
 | 渠道 | 填写内容 |
 | --- | --- |
-| QQ 机器人 | 登录 PushPlus，绑定 QQ 并填入消息 Token |
-| 个人微信 | 在 PushPlus 激活微信 ClawBot 并填入消息 Token |
+| 系统通知 | 使用支持 Web Push 的浏览器，通过 HTTPS 打开后台并授权本机。iPhone 和 iPad 先添加到主屏幕。 |
 | 我的 AI 助手 | 公网 HTTPS 通知接收地址和专用令牌 |
 | ChatGPT Dot | 自有接收服务的 HTTPS /inbox 地址和专用令牌，Dot 订阅生效后使用 |
 | 通用 Webhook | 接收 JSON 的公网 HTTPS 地址；接收端需要时填写 Bearer Token |
@@ -28,8 +27,25 @@
 | 飞书 | 飞书群自定义机器人的 Webhook 地址 |
 | Telegram | 自建机器人的 Bot Token 和接收人的 Chat ID 或群组 Chat ID |
 | 邮件 | Resend API Key、已验证域名下的发件邮箱、一个收件邮箱 |
+| QQ 机器人（第三方） | 登录 PushPlus，绑定 QQ 并填入消息 Token |
+| 个人微信（第三方） | 在 PushPlus 激活微信 ClawBot 并填入消息 Token |
+
+### 系统通知
+
+1. 在常用设备上用支持 Web Push 的浏览器打开 HTTPS 后台。iOS 和 iPadOS 16.4 及以上请在 Safari 中把后台添加到主屏幕，从新图标打开并登录。[Apple 操作说明](https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios)
+2. 选「系统通知」，点「允许系统通知」，在浏览器弹窗里授权。选择提醒事项，点「预览并确认 → 确认保存」。只授权浏览器不会启用服务端通知。
+3. 点「测试已保存渠道」并确认，检查这台设备的通知中心。服务端通过浏览器供应商的推送服务发送加密提醒，无需注册 PushPlus。设备需要联网，能访问其推送服务，并允许浏览器在后台接收通知。如果没收到，请检查系统的通知权限、专注模式和省电设置。内置浏览器或 APK 可能不支持网页推送。
+4. 每个账号同一时间只选择一个渠道和一台接收设备。另一台设备登录不会自动接管。选「改用本机」并保存后，原设备停止接收后续提醒。在任意设备关闭值守或改用其他渠道并保存也会解除绑定。退出账号不会自动取消服务端订阅，共用设备请先关闭通知。
+
+锁屏可能显示提醒类型、日期、时段。消息中另有用于合并重试的随机编号，不发送客人信息、订单号或图片。点通知后打开后台，未登录时仍需登录。订阅失效时，请重新绑定并测试。托管版每次发送尝试计入通知额度。
+
+每个账号首次配置时独立生成 VAPID 密钥，保存在本账号的持久化存储。订阅地址和密钥需要保密。每个工作室使用独立的 Service Worker 作用域。脚本不代理页面或 API，不缓存订单。支持 Apple、Mozilla、FCM 和 Windows 推送服务的指定 HTTPS 域名，拒绝重定向。其他推送服务需先核对官方域名再扩展。
+
+独立部署无需安装推送依赖。仓库内的 web-push-lib.js 使用 esbuild 0.25.5 打包 @block65/webcrypto-web-push 2.0.0 和 uint8array-extras 1.6.0，保留 MIT 许可。重建时以一行 `export {buildPushPayload} from '@block65/webcrypto-web-push';` 为入口，使用 `--bundle --format=esm --target=es2022`，保留许可并核对两个版本的产物。
 
 ### QQ 和个人微信
+
+这两个选项依赖第三方 PushPlus，本项目只做过模拟测试，未实测送达。发送需要[实名认证](https://www.pushplus.plus/doc/function/verify.html)，可能收费。请先了解[额度规则](https://www.pushplus.plus/doc/guide/use.html)及隐私条款，自行决定是否使用。普通实名 QQ 账号可能只能看到标题摘要。
 
 在 [PushPlus 个人中心](https://www.pushplus.plus/uc.html)打开「渠道配置」。[QQ 机器人](https://www.pushplus.plus/doc/channel/qq.html)需要用自己的 QQ 扫码加好友，必要时私聊发送绑定码，并允许机器人主动推送。通知发给自己，采用默认机器人。
 

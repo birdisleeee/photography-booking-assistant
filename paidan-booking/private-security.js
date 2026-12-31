@@ -63,6 +63,7 @@ export async function privateGuard(request,env) {
     privateFail('请使用后台登录或请求头认证，网址密钥已停用',400);
   }
   let method=privateGuestRoutes.get(path),max=12000,group='';
+  if(['/admin/notify-sw.js','/admin/notify-app.webmanifest','/admin/notify-icon.png'].includes(path))method='GET';
   if(path==='/api/poster'||path==='/admin/api/poster')method='GET';
   else if(path==='/admin/api/watch-settings')method=request.method==='GET'?'GET':'POST';
   else if(path.startsWith('/admin/api/')&&privateAdminPosts.has(path.slice(11)))method='POST';

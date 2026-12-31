@@ -1,5 +1,6 @@
 import { imageDigest, readStored, prepareImages, commitImages, cleanImages, imageMaintenance } from './image-storage.js';
 // Request handlers shared by the production entrypoint and integration tests.
+export {pushAsset} from './browser-push.js';
 import { watchRoute, watchStage, watchCommit, watchAlarm } from './watch-runtime.js';
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
 const read=async(env,key,fallback=null)=>{const v=await env.PAIDAN_KV.get(key);return v===null?fallback:JSON.parse(v);};

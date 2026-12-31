@@ -31,7 +31,7 @@ git clone https://github.com/birdisleeee/photography-booking-assistant.git
 cd photography-booking-assistant/paidan-booking
 ```
 
-后续命令都在 `paidan-booking` 目录执行。确认这里能看到 `wrangler.jsonc`、`worker.js`、`backend.js`、`watch-runtime.js`、`private-security.js`、`customer-accounts.js`、`index.html` 和 `admin.html`。不要只下载两个 HTML 文件。
+后续命令都在 `paidan-booking` 目录执行。确认这里能看到 `wrangler.jsonc`、`worker.js`、`backend.js`、`watch-runtime.js`、`browser-push.js`、`web-push-lib.js`、`private-security.js`、`customer-accounts.js`、`index.html` 和 `admin.html`。不要只下载两个 HTML 文件。
 
 ## 3. 登录部署账号
 
