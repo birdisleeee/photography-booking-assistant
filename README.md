@@ -52,11 +52,17 @@
 
 | 通知渠道 | 需要准备 |
 | --- | --- |
+| QQ 机器人 | 在 PushPlus 绑定自己的 QQ，填写专用消息 Token。 |
+| 个人微信 | 在 PushPlus 绑定微信 ClawBot 并激活，填写专用消息 Token。已有助手绑定时请先看下方说明。 |
+| 我的 AI 助手 | 支持通知的公网 HTTPS 接收地址和独立 Bearer 令牌。 |
+| ChatGPT Dot | [部署接收服务](./paidan-booking/dot/README.md)，在 Dot 中订阅 `booking.notice`。 |
 | 通用 Webhook | 接收通知的 HTTPS 网址，可选鉴权 Token。 |
 | 企业微信 | 群机器人 Webhook 地址。 |
 | 飞书 | 自定义机器人 Webhook 地址。 |
 | Telegram | Bot Token 和 Chat ID。 |
 | 邮件 | Resend API Key、已验证域名的发件地址、收件邮箱。 |
+
+每个渠道都有可拖动的接入说明。点击下拉框下方的说明可查看获取步骤和测试方法。Webhook、AI 助手和 Dot 支持复制接入说明。新增四个渠道仅发送提醒类型、日期和时段等必要信息。个人微信只能绑定一个 ClawBot，已有绑定请选「我的 AI 助手」转发。
 
 当前每个实例配置一个渠道，由使用者自行选择，不绑定作者的 QQ 或其他个人账号。邮件可发到 QQ、163、Gmail 等邮箱，发信使用 Resend，不使用邮箱密码或 SMTP 授权码。
 
@@ -146,13 +152,17 @@ Enable notifications in the admin settings to receive alerts for **new bookings,
 
 | Channel | Your configuration |
 | --- | --- |
+| QQ Bot | Pair your QQ account through PushPlus and enter a dedicated message token. |
+| Personal WeChat | Pair and activate ClawBot through PushPlus. Use the agent option if you already have a bot paired. |
+| My AI assistant | A public HTTPS receiver URL and a dedicated bearer token. |
+| ChatGPT Dot | Run the [private relay](./paidan-booking/dot/README.md) and subscribe to `booking.notice`. |
 | Generic Webhook | An HTTPS receiver URL and an optional authentication token. |
 | WeCom | A group bot Webhook URL. |
 | Feishu | A custom bot Webhook URL. |
 | Telegram | A bot token and chat ID. |
 | Email | A Resend API key, a sender address on a verified domain, and a recipient address. |
 
-Each instance currently uses one channel chosen by its owner. No author's QQ or other personal account is required. Email can go to mailboxes such as QQ Mail, 163, or Gmail; sending uses Resend rather than a mailbox password or SMTP authorization code.
+Open the draggable guide under any channel to find setup steps, links and testing instructions. The four new channels omit client names and order IDs. Each instance currently uses one channel chosen by its owner. No author's QQ or other personal account is required. Email can go to mailboxes such as QQ Mail, 163, or Gmail; sending uses Resend rather than a mailbox password or SMTP authorization code.
 
 Notifications are off by default and credentials start blank. Automated tests cover simulated delivery and retries. **Verify actual receipt using your own destination.** An accepted email API request is not proof of inbox delivery. See [notification and email setup](./paidan-booking/WATCHER.md) (Chinese).
 
