@@ -26,9 +26,10 @@ async function listEvents(env) {
   return Array.isArray(list) ? list : [];
 }
 
-async function getActiveEvent(env) {
+// Only unscoped guest requests use the newest open event. Never redirect a closed link.
+async function getActiveEvent(env, eventId = null) {
   const events = await listEvents(env);
-  return events.find(e => e.status === "active") || null;
+  return events.find(e => e.status === "active" && (eventId === null || e.id === eventId)) || null;
 }
 
 async function getBooked(env, ev) {
@@ -69,7 +70,7 @@ const handler = {
 
     // ---------- 前台：当前届配置 ----------
     if (path === "/api/event" && request.method === "GET") {
-      const ev = await getActiveEvent(env);
+      const ev = await getActiveEvent(env, url.searchParams.get("ev"));
       if (!ev) return json({ ok: true, event: null });
       return json({ ok: true, event: { id: ev.id, name: ev.name, dates: ev.dates, slots: ev.slots, daySlots:ev.daySlots, rates:ev.rates, posters:ev.posters, year:ev.year, shootDates:ev.shootDates, price:ev.price, publicConfig:ev.publicConfig } });
     }
@@ -80,7 +81,7 @@ const handler = {
     }
 
     if (path === "/api/booked" && request.method === "GET") {
-      const ev = await getActiveEvent(env);
+      const ev = await getActiveEvent(env, url.searchParams.get("ev"));
       if (!ev) return json({ ok: false, error: "no active event" }, 404);
       const booked = await getBooked(env, ev);
       return json({ ok: true, booked, eventId:ev.id });
@@ -91,9 +92,8 @@ const handler = {
       let data;
       try { data = await request.json(); } catch (e) { return json({ ok: false, error: "bad json" }, 400); }
       const { date, timeSlot, cn, phone, character, remark } = data || {};
-      const ev = await getActiveEvent(env);
-      if (!ev) return json({ ok: false, error: "no active event" }, 404);
-      if(data.eventId!==ev.id)return json({ok:false,eventChanged:true,error:"预约场次已更新，请刷新页面重新填写"},409);
+      const ev = await getActiveEvent(env, data?.eventId);
+      if (!ev || data?.eventId !== ev.id) return json({ok:false,eventChanged:true,error:"本届预约已关闭或链接无效，请刷新页面。"},409);
       if (!ev.dates.includes(date) || !slotsForDay(ev,date).includes(timeSlot)) return json({ ok: false, eventChanged:true, error: "拍摄日期或时段已更新，请刷新后重新选择。" }, 409);
       if (!cn || !/^1[3-9]\d{9}$/.test(phone || "") || !character) return json({ ok: false, error: "invalid fields" }, 400);
 
@@ -144,7 +144,7 @@ const handler = {
       if(isPhone)return json({ok:false,error:"公共版请用订单号查询；手机号不能单独查询预约"},400);
       const isId = /^[0-9a-z]{8,16}$/i.test(q);
       if (!isPhone && !isId) return json({ ok: false, error: "invalid phone/order id" }, 400);
-      const ev = await getActiveEvent(env);
+      const ev = await getActiveEvent(env, data?.eventId);
       if (!ev) return json({ ok: false, error: "no active event" }, 404);
       // Public lookup accepts only an order ID. Do not scan every order for each guess.
       const order = await getJSON(env, 'e:' + ev.id + '/o:' + q.toLowerCase(), null);
@@ -157,7 +157,7 @@ const handler = {
       let data;
       try { data = await request.json(); } catch (e) { return json({ ok: false }, 400); }
       const id = data && data.id, phone = String((data && data.phone) || "");
-      const ev = await getActiveEvent(env);
+      const ev = await getActiveEvent(env, data?.eventId);
       if (!ev) return json({ ok: false, error: "not found" }, 404);
       const o = id ? await getJSON(env, "e:" + ev.id + "/o:" + id, null) : null;
       if (!o || o.cancelled) return json({ ok: false, error: "not found" }, 404);
@@ -254,8 +254,6 @@ const handler = {
         if (!name || !dates.length || !slots.length) return json({ ok: false, error: "需要漫展名、至少一个日期和时段" }, 400);
         const events = await listEvents(env);
         const id = "ev-" + crypto.randomUUID().slice(0, 8);
-        // 新届成为 active，旧 active 归档
-        for (const e of events) if (e.status === "active") e.status = "archived";
         const ev = { id, name, status: "active", dates, slots, price, createdAt: new Date().toISOString() };
         events.unshift(ev);
         await putJSON(env, KV_EVENTS, events);

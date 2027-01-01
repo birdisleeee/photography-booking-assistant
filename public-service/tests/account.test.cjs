@@ -82,6 +82,8 @@ test('exports require the correct active session and contain only schedule field
  assert.equal((await call('/t/alice/admin/api/payment-record',{cookie,data:{id,payment:{status:'deposit',mode:'normal',amount:65,depositAmount:25}}})).status,200);
  assert.equal((await call('/t/alice/api/cancel',{data:{id,phone:booking.phone}})).status,200);
  assert.equal((await publish({...event,expectedActiveId:ev.id,requestId:crypto.randomUUID()})).status,200);
+ assert.equal((await (await call('/t/alice/api/event?ev='+ev.id)).json()).event.id,ev.id);
+ assert.equal((await call('/t/alice/admin/api/event-archive',{cookie,data:{id:ev.id}})).status,200);
  const res=await call(path,{cookie,data:{userId:second.user.id}});
  assert.equal(res.headers.get('Cache-Control'),'no-store');
  const out=await res.json();assert.equal(out.next,null);assert.equal(out.events.length,2);
@@ -246,4 +248,34 @@ test('overview pagination preserves the boundary event and omits a partial page 
  assert.equal(new Set([...page.events,...tail.events].map(d=>d.event.id)).size,21);
  assert.equal((await api('config',{price:70})).status,200);
  assert.equal((await api('overview',{cursor:page.next})).status,409);
+});
+
+test('hosted event links isolate bookings across simultaneous events and studios',async()=>{
+ const {call,second:{cookie}}=await accounts();
+ const api=(path,data)=>call('/t/bobbie/api/'+path,{data});
+ const admin=(path,data)=>call('/t/bobbie/admin/api/'+path,{cookie,data});
+ const guest=async(suffix='')=>(await (await api('event'+suffix)).json()).event;
+ const event={year:2027,dates:['5月1日'],shootDates:{'5月1日':'2027-05-01'},slots:['12:30-13:00'],price:65,publicConfig:{}};
+ const publish=async(name,expectedActiveId)=>(await (await admin('event-publish',{...event,name,expectedActiveId,requestId:crypto.randomUUID()})).json()).event;
+ const a=await publish('Spring',null),b=await publish('Summer',a.id);
+ assert.equal((await guest()).id,b.id);
+ assert.equal((await guest('?ev='+a.id)).name,a.name);
+ assert.ok(!(await (await call('/t/alice/api/event?ev='+a.id)).json()).event);
+ const data={date:event.dates[0],timeSlot:event.slots[0],cn:'Test',phone:'13900000000',character:'Example'};
+ const book=eventId=>api('order',{...data,eventId,requestId:crypto.randomUUID()});
+ const {id}=await (await book(a.id)).json();
+ assert.ok(id);
+ assert.equal((await book(b.id)).status,200);
+ const query=async eventId=>(await (await api('my-orders',{query:id,eventId})).json()).orders;
+ assert.equal((await query(a.id))[0].id,id);
+ assert.deepEqual(await query(b.id),[]);
+ assert.equal((await api('cancel',{eventId:a.id,id,phone:data.phone})).status,200);
+ const slots=async ev=>(await (await api('booked?ev='+ev.id)).json()).booked[data.date];
+ assert.deepEqual(await slots(a),[]);
+ assert.deepEqual(await slots(b),[data.timeSlot]);
+ assert.equal((await admin('event-archive',{id:b.id})).status,200);
+ assert.ok(!(await guest('?ev='+b.id)));
+ assert.equal((await book(b.id)).status,409);
+ assert.equal((await guest()).id,a.id);
+ assert.equal((await book(a.id)).status,200);
 });

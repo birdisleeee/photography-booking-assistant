@@ -176,6 +176,8 @@ test('posters belong to the event, stay out of lists, move atomically, and expir
  storage.fail=true;assert.ok(!(await edit(newer,[jpeg(6)])).ok);storage.fail=false;
  assert.equal((await read(d)).status,200);
  assert.equal((await insert([],ev.id)).status,200);
+ assert.equal((await read(d)).status,200);
+ assert.equal((await raw('/admin/api/event-archive',{id:ev.id},headers)).status,200);
  assert.equal((await read(d)).status,404);
  assert.equal((await read(d,true)).status,200);
  assert.equal((await raw('/admin/api/poster?ev='+ev.id+'&id='+d)).status,401);

@@ -63,3 +63,42 @@ test('imported archives may remain unscheduled and cannot be reopened or lose re
  assert.equal(after.event.name,'Edited');
  assert.equal((await orders()).event.status,'active');
 });
+
+test('publishing keeps earlier links bookable until the selected event is manually archived',async()=>{
+ const {raw,event,env,orders}=await fixture();
+ const origin={Origin:'http://127.0.0.1:8151'};
+ const admin=(path,d)=>raw('/admin/api/'+path,d,{...origin,'X-Admin-Key':env.ADMIN_KEY});
+ const guest=async(id='')=>(await (await raw('/api/event'+(id?'?ev='+id:''))).json()).event;
+ const slots=async id=>(await (await raw('/api/booked?ev='+id)).json()).booked[event.dates[0]];
+ const user=await raw('/api/customer/auth/register',{username:'GuestTest',password:'synthetic-password-A'},origin);
+ const headers={...origin,Cookie:user.headers.get('Set-Cookie').split(';')[0]};
+ const booking={date:event.dates[0],timeSlot:event.slots[0],cn:'GuestTest',phone:'13900000000',character:'Example'};
+ const book=eventId=>raw('/api/order',{...booking,eventId,requestId:crypto.randomUUID()},headers);
+ const publish={...event,name:'Another event',expectedActiveId:event.id,requestId:crypto.randomUUID()};
+ const next=(await (await admin('event-publish',publish)).json()).event;
+ assert.equal((await guest()).id,next.id);
+ assert.equal((await guest(event.id)).name,event.name);
+ assert.equal((await orders(event.id)).event.status,'active');
+ const {id}=await (await book(event.id)).json();
+ assert.ok(id);
+ assert.ok((await slots(event.id)).includes(booking.timeSlot));
+ assert.deepEqual(await slots(next.id),[]);
+ assert.equal((await book(next.id)).status,200);
+ assert.equal((await raw('/api/customer/cancel',{eventId:event.id,id},headers)).status,200);
+ assert.ok(!(await slots(event.id)).includes(booking.timeSlot));
+ assert.deepEqual(await slots(next.id),[booking.timeSlot]);
+ const legacy=(await (await admin('event-new',{...event,name:'Legacy creation'})).json()).event;
+ assert.equal((await guest()).id,legacy.id);
+ assert.equal((await guest(next.id)).id,next.id);
+ assert.equal((await guest(event.id)).id,event.id);
+ assert.equal((await admin('event-archive',{id:next.id})).status,200);
+ assert.equal((await orders(next.id)).event.status,'archived');
+ assert.equal((await orders(next.id)).orders.length,1);
+ for(const closed of [next.id,'invalid']){
+  assert.ok(!(await guest(closed)));
+  assert.equal((await raw('/api/booked?ev='+closed)).status,404);
+  assert.equal((await book(closed)).status,409);
+ }
+ assert.equal((await admin('event-archive',{id:legacy.id})).status,200);
+ assert.equal((await guest()).id,event.id);
+});

@@ -1463,7 +1463,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
 
     // 可选：填一个返回 JSON 的接口地址，打开页面时自动拉取最新已约时段。
     // 返回格式：{ "10月2日": ["12:30-13:00"], "10月3日": [] }
-    const BOOKED_SLOTS_URL = '/api/booked';
+    let bookingEventId=null,bookingRequest=null,lastBooking=null;
 
     // 腾讯表格 / 问卷的提交地址（接入后自动汇总）
     const SHEET_WEBHOOK = '/api/order';
@@ -1580,7 +1580,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       if(sharedEventId!==null)document.getElementById('bookingLinkState').hidden=false;
       try {
         if(sharedEventId===null&&new URLSearchParams(location.search).has('event-preview'))return;
-        const res = await fetch('/api/event', { cache: 'no-store' });
+        const res = await fetch('/api/event'+(sharedEventId===null?'':'?ev='+encodeURIComponent(sharedEventId)), { cache: 'no-store' });
         const j = await res.json();
         if(sharedEventId!==null){
           if(!res.ok&&res.status!==404)throw new Error('场次读取失败');
@@ -1599,7 +1599,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
           document.getElementById('pageTitle').textContent = (j.event.name || '漫展') + ' · 漫展排单预约';
           bookingEventId=j.event.id;
           applyPublicEventConfig(j.event);
-          if(j.event.publicConfig){booked=ensureDay({});fetchRemoteBooked();}
+          booked=ensureDay({});fetchRemoteBooked();
           renderDateRadios();
           renderSlots();
         }
@@ -1665,31 +1665,25 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       return Array.isArray(booked[date]) && booked[date].includes(slot);
     }
 
-    async function fetchRemoteBooked() {
-      if(!CUR_DATES.length)return;
-      if (!BOOKED_SLOTS_URL) return;
-      try {
-        const prev = select.value;
-        const res = await fetch(BOOKED_SLOTS_URL, { cache: 'no-store' });
-        const body = await res.json();
-        const remote = ensureDay(body.booked || body);
-        CUR_DATES.forEach(d => {
-          remote[d].forEach(s => { if (booked[d] && !booked[d].includes(s)) booked[d].push(s); });
-        });
-        renderSlots();
-        // 保留用户当前已选的时段（只要它没被约走）
-        if (prev && !isBooked(currentDate(), prev)) {
-          select.value = prev;
-        } else if (prev) {
-          select.value = '';
-          triggerText.textContent = '请选择时间段';
-          trigger.classList.remove('has-value');
-          optionsBox.querySelectorAll('.select-option').forEach(o => o.classList.remove('active'));
-          showToast(prev + ' 刚被约走了，请换一个时段');
+    async function fetchRemoteBooked(){
+     if((sharedEventId===null&&new URLSearchParams(location.search).has('event-preview'))||!bookingEventId)return;
+     try{
+      const r=await fetch('/api/booked'+'?ev='+encodeURIComponent(bookingEventId),{cache:'no-store'}),j=await r.json();
+      if(r.status===404){submitBtn.disabled=true;submitBtn.textContent='本届预约已关闭';return;}
+      if(!j.ok||j.eventId!==bookingEventId)return;
+      // Keep the open list, focus and scroll position when availability hasn't changed.
+      const day=currentDate(),next=ensureDay(j.booked||{});
+      const changed=guestSlots(day).some(slot=>isBooked(day,slot)!==next[day].includes(slot));
+      booked=next;
+      if(changed){
+        const focused=optionsBox.contains(document.activeElement)?document.activeElement.dataset.value:null;
+        renderSlots(select.value);
+        if(focused){
+          const option=Array.from(optionsBox.children).find(el=>el.dataset.value===focused&&el.tabIndex===0);
+          (option||trigger).focus({preventScroll:true});
         }
-      } catch (e) {
-        console.warn('已约时段拉取失败', e);
       }
+     }catch{}
     }
 
     function showToast(msg) {
@@ -2013,7 +2007,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
         pending=true;back.disabled=submit.disabled=true;submit.textContent='取消中…';error.textContent='';
         const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),15000);
         try{
-          const response=await fetch('/api/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:order.id,phone}),signal:controller.signal});
+          const response=await fetch('/api/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:order.id,phone,eventId:bookingEventId}),signal:controller.signal});
           const result=await response.json();
           if(!response.ok||!result.ok){error.textContent=response.status===403?'手机号与原预约不一致，请返回修改后重试。':response.status===404?'预约已取消或不存在，请关闭后重新查询。':'取消未完成：'+(result.error||'请稍后重试');return;}
           item.remove();showToast('已取消，时段已释放');fetchRemoteBooked();
@@ -2032,7 +2026,7 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
       try {
         const res = await fetch('/api/my-orders', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: q })
+          body: JSON.stringify({ query:q,eventId:bookingEventId })
         });
         const j = await res.json();
         if (!j.ok) { myOrdersList.innerHTML = '<p class="my-orders-empty">查询失败，请稍后再试</p>'; return; }
@@ -2302,7 +2296,6 @@ html.event-preview { --preview-gap:8px; background:#f7f4fa; }
     // ============ 启动 ============
     loadBooked();
     renderSlots();
-    fetchRemoteBooked();
     setInterval(()=>{if(!document.hidden)fetchRemoteBooked()},120000); // 公共版仅前台刷新，提交时仍以服务端实时冲突检查为准
   </script>
 <script>
@@ -2371,7 +2364,6 @@ function applyPublicEventConfig(event) {
 
 </script>
 <script>
-let bookingEventId=null,bookingRequest=null,lastBooking=null;
 async function submitBooking(data){
  if(!bookingEventId)return {ok:false,error:'预约信息尚未加载，请刷新后重试'};
  const payload={...data,eventId:bookingEventId},fingerprint=JSON.stringify(payload);
@@ -2379,23 +2371,7 @@ async function submitBooking(data){
  try{const r=await fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,requestId:bookingRequest.id})});const j=await r.json();if(j.ok){lastBooking={id:j.id,phone:data.phone,eventId:bookingEventId};bookingRequest=null;}return {...j,ok:r.ok&&j.ok};}catch{return {ok:false,error:'网络暂时不可用，请重试；重复提交不会生成两单'};}
 }
 submitToSheet=submitBooking;
-fetchRemoteBooked=async function(){
- if((sharedEventId===null&&new URLSearchParams(location.search).has('event-preview'))||!bookingEventId)return;
- try{const r=await fetch('/api/booked',{cache:'no-store'}),j=await r.json();if(!j.ok)return;if(j.eventId&&j.eventId!==bookingEventId){submitBtn.disabled=true;submitBtn.textContent='当前届已更新，请刷新页面';return;}
-  // Keep the open list, focus and scroll position when availability hasn't changed.
-  const day=currentDate(),next=ensureDay(j.booked||{});
-  const changed=guestSlots(day).some(slot=>isBooked(day,slot)!==next[day].includes(slot));
-  booked=next;
-  if(changed){
-    const focused=optionsBox.contains(document.activeElement)?document.activeElement.dataset.value:null;
-    renderSlots(select.value);
-    if(focused){
-      const option=Array.from(optionsBox.children).find(el=>el.dataset.value===focused&&el.tabIndex===0);
-      (option||trigger).focus({preventScroll:true});
-    }
-  }
- }catch{}
-};
+
 async function reportBookingPayment(){
  const button=document.getElementById('payYes');button.disabled=true;
  try{if(!lastBooking)throw Error('请先查询或重新提交预约');const r=await fetch('/api/paid',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lastBooking)}),j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'登记失败，请重试');hidePayModal();paidBtn.style.display='none';paidDone.textContent='已通知摄影师，请等待核对收款';paidDone.classList.add('show');showToast('付款通知已发送');}catch(e){showToast(e.message);}finally{button.disabled=false;}

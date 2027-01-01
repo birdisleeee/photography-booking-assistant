@@ -218,7 +218,7 @@ export async function extendedRoutes(request,env,options={}){
   if(d.expectedActiveId!==(active?.id||null))return reply({ok:false,error:'当前届已变化，请重新核对后发布'},409);
   const event={id:'ev-'+crypto.randomUUID().slice(0,8),name:d.name.trim(),status:'active',year:d.year,dates:d.dates,shootDates:d.shootDates,slots:d.slots,price:d.price,...(d.daySlots?{daySlots:d.daySlots}:{}),...(d.rates?{rates:d.rates}:{}),publicConfig:d.publicConfig,createdAt:new Date().toISOString()};
   if(posters?.ids.length){await savePosters(env,event,posters);event.posters=posters.ids;}
-  for(const e of events)if(e.status==='active')e.status='archived';events.unshift(event);
+  events.unshift(event);
   await write(env,'e:'+event.id+'/config',{price:d.price});await write(env,'e:'+event.id+'/booked',{});await write(env,'e:'+event.id+'/orders',[]);
   await write(env,'events',events);await write(env,'publish:'+d.requestId,{digest,event});return reply({ok:true,event});
  }
